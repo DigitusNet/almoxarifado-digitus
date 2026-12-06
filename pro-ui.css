@@ -102,3 +102,40 @@ dialog#pro-confirm-dialog::backdrop{background:#0b1e2e99}
 .pro-confirm-ok.pro-danger{border-color:#b83a26;background:#c8432d}
 .pro-confirm-ok.pro-danger:hover{background:#a8321f}
 @media (max-width:520px){.pro-confirm-actions{flex-direction:column-reverse}.pro-confirm-actions button{width:100%}}
+
+/* ---------- Indicador de carregamento da aba (usa o aria-busy que o app já define) ---------- */
+.view.active[aria-busy="true"]::before{
+  content:'Carregando…';display:block;flex:none;position:sticky;top:0;z-index:30;margin:0 0 14px;padding:10px 14px;
+  border:1px solid #c9d9e3;border-left:4px solid var(--erp-orange,#d87733);border-radius:6px;
+  background:linear-gradient(90deg,#fff 0%,#e8f1f6 50%,#fff 100%) 0 0/200% 100%;
+  color:#29668a;font:700 13px 'DM Sans',Arial,sans-serif;
+  animation:pro-load-in .2s ease .25s both,pro-load-shimmer 1.3s linear infinite;
+}
+.view.active[aria-busy="true"]>*{animation:pro-load-dim .2s ease .25s both}
+@keyframes pro-load-in{from{opacity:0}to{opacity:1}}
+@keyframes pro-load-dim{from{opacity:1}to{opacity:.55}}
+@keyframes pro-load-shimmer{from{background-position:200% 0}to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){
+  .view.active[aria-busy="true"]::before{animation:none}
+  .view.active[aria-busy="true"]>*{animation:none;opacity:.55}
+}
+
+/* ---------- Botões de ação perigosa ---------- */
+.danger-button{border:1px solid #c8432d;border-radius:4px;background:transparent;color:#b83a26}
+.danger-button:hover:not(:disabled){background:#fdecea;color:#9f2f1c}
+.danger-button:not(:first-child){margin-left:8px}
+
+/* ---------- Foco visível por teclado ---------- */
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible,[tabindex]:focus-visible{
+  outline:2px solid var(--erp-orange,#d87733);outline-offset:2px;
+}
+
+/* ---------- Tabelas no celular: rolagem horizontal e primeira coluna fixa ---------- */
+@media (max-width:850px){
+  .table-wrap,.movement-history-table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .table-wrap table th:first-child,.table-wrap table td:first-child,
+  .movement-history-table-wrap table th:first-child,.movement-history-table-wrap table td:first-child{
+    position:sticky;left:0;z-index:2;background:#fff;box-shadow:2px 0 0 #e3edf2;
+  }
+  .table-wrap table thead th:first-child,.movement-history-table-wrap table thead th:first-child{z-index:3;background:#eef4f8}
+}
