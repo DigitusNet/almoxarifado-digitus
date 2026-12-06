@@ -163,3 +163,35 @@
   });
   render();
 })();
+
+// ---------- Menu lateral recolhível (só aparência; a escolha fica salva neste navegador) ----------
+(function proCollapse() {
+  const KEY = 'pro-menu-collapsed';
+  const toggle = document.getElementById('pro-collapse-toggle');
+  const nav = document.getElementById('pro-nav');
+  if (!toggle || !nav) return;
+
+  nav.querySelectorAll('.nav-link').forEach(link => {
+    const name = link.querySelector('span')?.textContent.trim();
+    if (name) link.title = name;
+  });
+
+  function apply(collapsed) {
+    document.body.classList.toggle('pro-menu-collapsed', collapsed);
+    const label = collapsed ? 'Expandir menu' : 'Recolher menu';
+    toggle.setAttribute('aria-pressed', String(collapsed));
+    toggle.setAttribute('aria-label', label);
+    toggle.title = label;
+    toggle.querySelector('span').textContent = label;
+  }
+
+  let saved = null;
+  try { saved = localStorage.getItem(KEY); } catch (_) { /* sem armazenamento: usa o padrão */ }
+  apply(saved === '1' ? true : saved === '0' ? false : window.innerWidth < 1600);
+
+  toggle.addEventListener('click', () => {
+    const next = !document.body.classList.contains('pro-menu-collapsed');
+    apply(next);
+    try { localStorage.setItem(KEY, next ? '1' : '0'); } catch (_) { /* preferência não salva */ }
+  });
+})();
