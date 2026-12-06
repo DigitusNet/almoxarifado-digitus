@@ -86,3 +86,19 @@
   #pro-toasts{top:auto;bottom:12px;right:12px;left:12px;width:auto;justify-content:flex-end}
 }
 @media (prefers-reduced-motion:reduce){.pro-toast{animation:none}}
+
+/* ---------- Confirmações na tela ---------- */
+dialog#pro-confirm-dialog{width:min(440px,calc(100vw - 28px));padding:0;border:1px solid #c9d9e3;border-radius:8px;background:#fff;color:#16314a;box-shadow:0 24px 70px #0e273d66}
+dialog#pro-confirm-dialog::backdrop{background:#0b1e2e99}
+.pro-confirm-card{padding:22px}
+.pro-confirm-card h2{margin:0 0 10px;font:700 19px/1.25 'Space Grotesk','DM Sans',Arial,sans-serif;color:#16314a}
+.pro-confirm-message{margin:0;max-height:50vh;overflow-y:auto;overflow-wrap:anywhere;white-space:pre-wrap;font-size:14px;line-height:1.5;color:#35516a}
+.pro-confirm-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}
+.pro-confirm-actions button{min-height:40px;padding:9px 16px;border-radius:6px;font:700 14px 'DM Sans',Arial,sans-serif;cursor:pointer}
+.pro-confirm-cancel{border:1px solid #b7c9d6;background:#fff;color:#29668a}
+.pro-confirm-cancel:hover{background:#eef5f9}
+.pro-confirm-ok{border:1px solid #29668a;background:#29668a;color:#fff}
+.pro-confirm-ok:hover{background:#225576}
+.pro-confirm-ok.pro-danger{border-color:#b83a26;background:#c8432d}
+.pro-confirm-ok.pro-danger:hover{background:#a8321f}
+@media (max-width:520px){.pro-confirm-actions{flex-direction:column-reverse}.pro-confirm-actions button{width:100%}}

@@ -72,3 +72,67 @@
   window.alert = function alert(message) { proToast(String(message ?? '')); };
   container();
 })();
+
+// ---------- Confirmações na tela (substituem confirm()) ----------
+(function proConfirmDialog() {
+  const DANGER_RE = /definitivamente|apagar|excluir|remover|não pode ser desfeita/i;
+  let dialog = null, titleEl = null, messageEl = null, okButton = null, cancelButton = null, finish = null;
+
+  function settle(result) {
+    if (!finish) return;
+    const done = finish;
+    finish = null;
+    if (dialog.open) dialog.close();
+    done(result);
+  }
+
+  function build() {
+    if (dialog) return;
+    dialog = document.createElement('dialog');
+    dialog.id = 'pro-confirm-dialog';
+    dialog.setAttribute('aria-labelledby', 'pro-confirm-title');
+    dialog.setAttribute('aria-describedby', 'pro-confirm-message');
+    const card = document.createElement('div');
+    card.className = 'pro-confirm-card';
+    titleEl = document.createElement('h2');
+    titleEl.id = 'pro-confirm-title';
+    messageEl = document.createElement('p');
+    messageEl.id = 'pro-confirm-message';
+    messageEl.className = 'pro-confirm-message';
+    const actions = document.createElement('div');
+    actions.className = 'pro-confirm-actions';
+    cancelButton = document.createElement('button');
+    cancelButton.type = 'button';
+    cancelButton.className = 'pro-confirm-cancel';
+    cancelButton.textContent = 'Cancelar';
+    okButton = document.createElement('button');
+    okButton.type = 'button';
+    okButton.className = 'pro-confirm-ok';
+    actions.append(cancelButton, okButton);
+    card.append(titleEl, messageEl, actions);
+    dialog.appendChild(card);
+    document.body.appendChild(dialog);
+
+    cancelButton.addEventListener('click', () => settle(false));
+    okButton.addEventListener('click', () => settle(true));
+    dialog.addEventListener('cancel', event => { event.preventDefault(); settle(false); }); // Esc
+    dialog.addEventListener('click', event => { if (event.target === dialog) settle(false); }); // clique fora
+    dialog.addEventListener('close', () => settle(false));
+  }
+
+  window.proConfirm = function proConfirm(message, options = {}) {
+    build();
+    settle(false); // se já houver uma pergunta aberta, ela é recusada
+    const text = String(message ?? '');
+    const danger = options.danger ?? DANGER_RE.test(text);
+    titleEl.textContent = options.title || (danger ? 'Confirmar exclusão' : 'Confirmar ação');
+    messageEl.textContent = text; // nunca innerHTML
+    okButton.textContent = options.confirmLabel || (danger ? 'Sim, excluir' : 'Confirmar');
+    okButton.classList.toggle('pro-danger', danger);
+    return new Promise(resolve => {
+      finish = resolve;
+      dialog.showModal();
+      (danger ? cancelButton : okButton).focus();
+    });
+  };
+})();
