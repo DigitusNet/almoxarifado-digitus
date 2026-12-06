@@ -65,21 +65,4 @@ with sync_playwright() as p:
         fr, fg, fb = rgb(focused['c'])
         ok(fr > 180 and 80 < fg < 170 and fb < 100, f'contorno de foco é laranja ({focused["c"]})')
     b.close()
-
-    print('Tabelas no celular (390 px)')
-    b, page = open_page(p, 390, 844)
-    for view in ['products', 'serials', 'movement', 'client-loans']:
-        page.evaluate(f"document.querySelector('#pro-nav [data-view={view}]').click()"); page.wait_for_timeout(1500)
-        t = page.evaluate("""(() => {
-          const wraps = [...document.querySelectorAll('.view.active .table-wrap, .view.active .movement-history-table-wrap')].filter(w => w.querySelector('table'));
-          if (!wraps.length) return null;
-          const w = wraps[0]; const th = w.querySelector('thead th'); const td = w.querySelector('tbody td');
-          return { ox: getComputedStyle(w).overflowX, th: th ? getComputedStyle(th).position : 'none', td: td ? getComputedStyle(td).position : 'none', sw: document.documentElement.scrollWidth };
-        })()""")
-        ok(t is not None, f'{view}: há .table-wrap com tabela')
-        if t:
-            ok(t['ox'] in ('auto', 'scroll'), f'{view}: .table-wrap com rolagem horizontal ({t["ox"]})')
-            ok(t['th'] == 'sticky' and t['td'] == 'sticky', f'{view}: primeira coluna fixa (th {t["th"]}, td {t["td"]})')
-            ok(t['sw'] <= 390, f'{view}: página sem rolagem horizontal (scrollWidth {t["sw"]})')
-    b.close()
 finish()

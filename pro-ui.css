@@ -1,9 +1,6 @@
 /* pro-ui.css — camada visual do Lote 1. Carregada por último; só aparência, nenhum dado. */
 
 /* ---------- Menu lateral agrupado ---------- */
-.pro-menu-toggle{display:none}
-.pro-backdrop[hidden]{display:none}
-
 #pro-nav{display:flex;flex-direction:column;gap:16px;min-width:0}
 .app-shell .sidebar #pro-nav{align-items:stretch;overflow:visible}
 .app-shell .sidebar .brand>span:last-child{display:flex}
@@ -25,53 +22,20 @@
 .app-shell .sidebar #pro-nav .nav-link.active{background:var(--erp-orange);color:#fff;box-shadow:none}
 #pro-nav .nav-icon{width:20px;height:20px;flex:0 0 20px}
 
-@media (min-width:851px){
-  .app-shell{display:grid;grid-template-columns:248px minmax(0,1fr);align-items:start}
-  .app-shell > .sidebar{
-    position:sticky;top:0;width:248px;height:100vh;min-height:100vh;padding:16px 12px 12px;
-    flex-direction:column;align-items:stretch;gap:18px;overflow-x:hidden;overflow-y:auto;
-    border-bottom:0;box-shadow:2px 0 10px #173f5b30;
-  }
-  .app-shell .sidebar .brand{padding:2px 4px 4px}
-  .app-shell .sidebar #pro-nav{flex:1 1 auto;overflow:visible}
-  .app-shell .sidebar .sidebar-footer{margin:auto 0 0;padding:12px 0 0;border-top:1px solid #ffffff22}
-  .app-shell .sidebar .account-button{width:100%;max-width:none}
-  .app-shell .sidebar .account-button-name{flex:1;text-align:left}
-  .app-shell .sidebar .account-popover{top:auto;bottom:calc(100% + 8px);left:0;right:auto;width:100%;min-width:240px}
-  .app-shell > main{min-width:0;min-height:100vh;padding:26px 40px 44px}
-  .app-shell > main .topbar{margin-left:0;margin-right:0;padding-left:4px;padding-right:4px}
+.app-shell{display:grid;grid-template-columns:248px minmax(0,1fr);align-items:start}
+.app-shell > .sidebar{
+  position:sticky;top:0;width:248px;height:100vh;min-height:100vh;padding:16px 12px 12px;
+  flex-direction:column;align-items:stretch;gap:18px;overflow-x:hidden;overflow-y:auto;
+  border-bottom:0;box-shadow:2px 0 10px #173f5b30;
 }
-
-@media (max-width:850px){
-  .app-shell{display:block}
-  .app-shell > .sidebar{
-    position:sticky;top:0;width:100%;height:54px;min-height:54px;padding:6px 10px;
-    flex-direction:row;align-items:center;gap:10px;overflow:visible;flex-wrap:nowrap;
-  }
-  body.pro-menu-open .app-shell > .sidebar{z-index:80}
-  .pro-menu-toggle{display:inline-grid;place-items:center;width:40px;height:40px;flex:0 0 40px;padding:0;border:1px solid #ffffff40;border-radius:6px;background:#ffffff14;color:#fff;cursor:pointer}
-  .pro-menu-toggle svg{width:22px;height:22px}
-  .app-shell .sidebar .digitus-almoxarifado-lockup-header{height:30px}
-  .app-shell .sidebar .digitus-almoxarifado-lockup-header .digitus-core{width:84px;height:26px}
-  .app-shell .sidebar .digitus-almoxarifado-lockup-header .digitus-core img{width:108px;height:26px}
-  .app-shell .sidebar .digitus-almoxarifado-lockup-header .digitus-sector{font-size:13px}
-  .app-shell .sidebar .sidebar-footer{margin:0 0 0 auto;padding:0;border:0}
-  .app-shell .sidebar .account-popover{right:0;left:auto;width:min(268px,90vw)}
-  .app-shell .sidebar #pro-nav{
-    position:fixed;top:0;bottom:0;left:0;z-index:70;width:min(300px,86vw);flex:none;
-    padding:18px 12px 24px;overflow-y:auto;
-    background:linear-gradient(180deg,var(--erp-blue-dark),var(--erp-blue));
-    box-shadow:6px 0 24px #0b1e2e66;
-    transform:translateX(-100%);visibility:hidden;
-    transition:transform .25s ease,visibility 0s linear .25s;
-  }
-  body.pro-menu-open .app-shell .sidebar #pro-nav{transform:none;visibility:visible;transition:transform .25s ease}
-  .pro-backdrop{position:fixed;inset:0;z-index:65;background:#0b1e2e8c}
-}
-
-@media (prefers-reduced-motion:reduce){
-  .app-shell .sidebar #pro-nav{transition:none!important}
-}
+.app-shell .sidebar .brand{padding:2px 4px 4px}
+.app-shell .sidebar #pro-nav{flex:1 1 auto;overflow:visible}
+.app-shell .sidebar .sidebar-footer{margin:auto 0 0;padding:12px 0 0;border-top:1px solid #ffffff22}
+.app-shell .sidebar .account-button{width:100%;max-width:none}
+.app-shell .sidebar .account-button-name{flex:1;text-align:left}
+.app-shell .sidebar .account-popover{top:auto;bottom:calc(100% + 8px);left:0;right:auto;width:100%;min-width:240px}
+.app-shell > main{min-width:0;min-height:100vh;padding:26px 40px 44px}
+.app-shell > main .topbar{margin-left:0;margin-right:0;padding-left:4px;padding-right:4px}
 
 /* ---------- Avisos na tela ---------- */
 #pro-toasts{position:fixed;z-index:200;top:16px;right:16px;bottom:16px;width:min(420px,calc(100vw - 32px));display:flex;flex-direction:column;align-items:stretch;gap:10px;pointer-events:none}
@@ -82,9 +46,6 @@
 .pro-toast-close{flex:0 0 auto;padding:4px 9px;border:1px solid #c9d9e3;border-radius:4px;background:#f4f8fb;color:#29668a;font:700 12px 'DM Sans',Arial,sans-serif;cursor:pointer}
 .pro-toast-close:hover{background:#e3edf2}
 @keyframes pro-toast-in{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
-@media (max-width:850px){
-  #pro-toasts{top:auto;bottom:12px;right:12px;left:12px;width:auto;justify-content:flex-end}
-}
 @media (prefers-reduced-motion:reduce){.pro-toast{animation:none}}
 
 /* ---------- Confirmações na tela ---------- */
@@ -101,7 +62,6 @@ dialog#pro-confirm-dialog::backdrop{background:#0b1e2e99}
 .pro-confirm-ok:hover{background:#225576}
 .pro-confirm-ok.pro-danger{border-color:#b83a26;background:#c8432d}
 .pro-confirm-ok.pro-danger:hover{background:#a8321f}
-@media (max-width:520px){.pro-confirm-actions{flex-direction:column-reverse}.pro-confirm-actions button{width:100%}}
 
 /* ---------- Indicador de carregamento da aba (usa o aria-busy que o app já define) ---------- */
 .view.active[aria-busy="true"]::before{
@@ -129,16 +89,6 @@ dialog#pro-confirm-dialog::backdrop{background:#0b1e2e99}
 /* ---------- Foco visível por teclado ---------- */
 button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible,[tabindex]:focus-visible{
   outline:2px solid var(--erp-orange,#d87733);outline-offset:2px;
-}
-
-/* ---------- Tabelas no celular: rolagem horizontal e primeira coluna fixa ---------- */
-@media (max-width:850px){
-  .table-wrap,.movement-history-table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
-  .table-wrap table th:first-child,.table-wrap table td:first-child,
-  .movement-history-table-wrap table th:first-child,.movement-history-table-wrap table td:first-child{
-    position:sticky;left:0;z-index:2;background:#fff;box-shadow:2px 0 0 #e3edf2;
-  }
-  .table-wrap table thead th:first-child,.movement-history-table-wrap table thead th:first-child{z-index:3;background:#eef4f8}
 }
 
 /* ---------- Painel: "Atenção hoje" e nota do valor do estoque ---------- */
