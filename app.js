@@ -332,6 +332,9 @@ function renderDashboardStockValue(products = state.products, loading = false) {
   const canViewStockValue = currentUser?.role === 'admin';
   valueCard.hidden = !canViewStockValue;
   if (!canViewStockValue) return;
+  const activeItems = products.filter(item => item.is_active !== false);
+  const valueNote = $('#dashboard-value-note');
+  if (valueNote) valueNote.textContent = loading ? '' : `Baseado em ${activeItems.filter(item => Number(item.average_cost || 0) > 0).length} de ${activeItems.length} itens com custo cadastrado`;
   $('#dashboard-value-count').textContent = loading ? 'Carregando…' : currency(products.filter(item => item.is_active !== false).reduce((total, item) => total + Number(item.stock || 0) * Number(item.average_cost || 0), 0));
 }
 

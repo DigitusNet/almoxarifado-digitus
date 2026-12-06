@@ -139,3 +139,15 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   }
   .table-wrap table thead th:first-child,.movement-history-table-wrap table thead th:first-child{z-index:3;background:#eef4f8}
 }
+
+/* ---------- Painel: "Atenção hoje" e nota do valor do estoque ---------- */
+#dashboard-loan-alert{display:none!important}
+.pro-attention{display:flex;align-items:center;flex-wrap:wrap;gap:10px 14px;margin:0 0 14px;padding:10px 14px;border:1px solid #f0cbb0;border-left:4px solid var(--erp-orange,#d87733);border-radius:6px;background:#fff8f2}
+.pro-attention[hidden]{display:none}
+.pro-attention-title{flex:0 0 auto;font:700 13px 'DM Sans',Arial,sans-serif;letter-spacing:.04em;text-transform:uppercase;color:#a85a24}
+.pro-attention-list{display:flex;flex-wrap:wrap;gap:8px}
+.pro-attention-item{padding:6px 12px;border:1px solid #e8b995;border-radius:999px;background:#fff;color:#7a3f14;font:700 13px 'DM Sans',Arial,sans-serif;cursor:pointer}
+.pro-attention-item:hover{background:#ffeede}
+.dashboard-summary-value{height:auto;min-height:88px}
+.dashboard-summary-value small{display:block;margin-top:2px;font-size:10px;line-height:13px;font-weight:500;opacity:.85}
+.dashboard-summary-value small:empty{display:none}

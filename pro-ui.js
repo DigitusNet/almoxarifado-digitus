@@ -136,3 +136,53 @@
     });
   };
 })();
+
+// ---------- "Atenção hoje" no painel (só lê os contadores que já existem na tela) ----------
+(function proAttention() {
+  const strip = document.getElementById('pro-attention');
+  if (!strip) return;
+
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const ITEMS = [
+    { read: '[data-deadline-total="overdue"]', label: n => plural(n, 'pendência de técnico atrasada', 'pendências de técnicos atrasadas'), go: '#dashboard-loan-alert' },
+    { read: '#dashboard-overdue-loan-list-count', label: n => plural(n, 'empréstimo em atraso', 'empréstimos em atraso'), go: '#dashboard-loans-card' },
+    { read: '#dashboard-expiry-count', label: n => plural(n, 'material vencido', 'materiais vencidos'), go: '#dashboard-expiry-action' },
+    { read: '#dashboard-minimum-count', label: n => plural(n, 'item sem estoque', 'itens sem estoque'), go: '#dashboard-minimum-card' },
+    { read: '#dashboard-reorder-count', label: n => plural(n, 'item em ponto de pedido', 'itens em ponto de pedido'), go: '#dashboard-reorder-card' },
+  ];
+  const count = selector => {
+    const text = (document.querySelector(selector)?.textContent || '').trim();
+    return /^\d+$/.test(text) ? Number(text) : 0;
+  };
+
+  function render() {
+    const active = ITEMS.map(item => ({ item, n: count(item.read) })).filter(entry => entry.n > 0);
+    const signature = active.map(entry => `${entry.item.read}=${entry.n}`).join('|');
+    if (strip.dataset.signature === signature) return;
+    strip.dataset.signature = signature;
+    strip.hidden = active.length === 0;
+    const title = document.createElement('strong');
+    title.className = 'pro-attention-title';
+    title.textContent = 'Atenção hoje';
+    const list = document.createElement('div');
+    list.className = 'pro-attention-list';
+    active.forEach(({ item, n }) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'pro-attention-item';
+      button.textContent = item.label(n); // nunca innerHTML
+      button.addEventListener('click', () => document.querySelector(item.go)?.click());
+      list.appendChild(button);
+    });
+    strip.replaceChildren(title, list);
+  }
+
+  let timer = 0;
+  const schedule = () => { clearTimeout(timer); timer = setTimeout(render, 60); };
+  const observer = new MutationObserver(schedule);
+  ['#dashboard .cards', '#dashboard .dashboard-operations'].forEach(selector => {
+    const target = document.querySelector(selector);
+    if (target) observer.observe(target, { subtree: true, childList: true, characterData: true });
+  });
+  render();
+})();

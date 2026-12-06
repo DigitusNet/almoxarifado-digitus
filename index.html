@@ -100,6 +100,7 @@
         </header>
 
         <section id="dashboard" class="view active">
+          <section id="pro-attention" class="pro-attention" aria-label="Atenção hoje" hidden></section>
           <div class="cards">
             <button class="metric dashboard-summary-card dashboard-summary-items" id="dashboard-items-card" type="button" aria-label="Ver itens cadastrados"><span>Itens cadastrados</span><strong id="dashboard-items-count">0</strong><svg class="dashboard-summary-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 4.2-8 4.2-8-4.2L12 3Z" /><path d="M4 7.2v8.1l8 4.2 8-4.2V7.2M12 11.4v8" /></svg></button>
             <button class="metric dashboard-summary-card dashboard-summary-output" id="dashboard-exits-card" type="button" aria-label="Ver saídas"><span>Saídas</span><strong id="dashboard-exits-count">0</strong><svg class="dashboard-summary-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2 11h10l2-7H6" /><circle cx="9" cy="19" r="1.5" /><circle cx="16" cy="19" r="1.5" /><path d="M12 7v5m0 0-2-2m2 2 2-2" /></svg></button>
@@ -107,7 +108,7 @@
             <button class="metric dashboard-summary-card dashboard-summary-returns" id="dashboard-returns-card" type="button" aria-label="Ver devoluções"><span>Devoluções</span><strong id="dashboard-returns-count">0</strong><svg class="dashboard-summary-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /><path d="M16 12H8m3-3-3 3 3 3" /></svg></button>
             <button class="metric dashboard-summary-card dashboard-summary-minimum" id="dashboard-minimum-card" type="button" aria-label="Ver itens sem estoque"><span>Estoque mínimo</span><strong id="dashboard-minimum-count">0</strong><svg class="dashboard-summary-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2.8 20h18.4L12 3Z" /><path d="M12 9v5m0 3h.01" /></svg></button>
             <button class="metric dashboard-summary-card dashboard-summary-reorder" id="dashboard-reorder-card" type="button" aria-label="Ver itens em ponto de pedido"><span>Ponto de Pedido</span><strong id="dashboard-reorder-count">0</strong><svg class="dashboard-summary-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /><path d="M12 7v5l3 2" /></svg></button>
-            <button class="metric dashboard-summary-card dashboard-summary-value" id="dashboard-value-card" type="button" hidden aria-label="Abrir extrato financeiro"><span>Valor total em estoque</span><strong id="dashboard-value-count">R$ 0,00</strong></button>
+            <button class="metric dashboard-summary-card dashboard-summary-value" id="dashboard-value-card" type="button" hidden aria-label="Abrir extrato financeiro"><span>Valor total em estoque</span><strong id="dashboard-value-count">R$ 0,00</strong><small id="dashboard-value-note"></small></button>
           </div>
           <button id="dashboard-loan-alert" class="dashboard-loan-alert" type="button" hidden>⚠️ <span id="dashboard-loan-alert-text"></span></button>
           <div class="dashboard-operations">
