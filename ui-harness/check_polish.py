@@ -46,6 +46,13 @@ with sync_playwright() as p:
         ok(r_ > 140 and r_ > g_ + 60 and r_ > b_ + 60, f'texto do botão perigoso é vermelho ({d["color"]})')
         ok(d['bg'] in ('rgba(0, 0, 0, 0)', 'transparent'), f'fundo transparente ({d["bg"]})')
         ok(d['ml'] >= 8 and d['gap'] >= 8, f'separado do vizinho (margem {d["ml"]}px, espaço {d["gap"]:.1f}px)')
+    hist = page.evaluate("""(() => {
+      const box = document.createElement('div'); box.className = 'history-item'; box.style.width = '600px';
+      box.innerHTML = '<span>texto</span><button class="danger-button">Excluir</button>';
+      document.body.appendChild(box);
+      const ml = parseFloat(getComputedStyle(box.querySelector('button')).marginLeft); box.remove(); return ml;
+    })()""")
+    ok(hist > 100, f'.history-item mantém o botão perigoso alinhado à direita (margin-left {hist}px)')
     focused = None
     for _ in range(12):
         page.keyboard.press('Tab')

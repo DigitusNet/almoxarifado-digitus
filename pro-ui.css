@@ -124,6 +124,7 @@ dialog#pro-confirm-dialog::backdrop{background:#0b1e2e99}
 .danger-button{border:1px solid #c8432d;border-radius:4px;background:transparent;color:#b83a26}
 .danger-button:hover:not(:disabled){background:#fdecea;color:#9f2f1c}
 .danger-button:not(:first-child){margin-left:8px}
+.history-item .danger-button{margin-left:auto}
 
 /* ---------- Foco visível por teclado ---------- */
 button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible,[tabindex]:focus-visible{

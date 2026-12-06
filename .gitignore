@@ -6,3 +6,4 @@ tmp/
 
 ui-harness/shots/
 .superpowers/
+ui-harness/__pycache__/
