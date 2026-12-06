@@ -26,6 +26,14 @@ let clientLoanAbortController = null;
 let passwordRecoveryMode = false;
 const passwordRecoveryStorageKey = 'digitus-password-recovery';
 const $ = selector => document.querySelector(selector);
+const askConfirm = async (message, options) => {
+  try {
+    if (typeof window.proConfirm === 'function') return await window.proConfirm(message, options);
+  } catch (error) {
+    console.warn('Confirmação na tela indisponível; usando a do navegador.', error);
+  }
+  return confirm(message);
+};
 
 function addToolNumberFields() {
   const addAfter = (anchorSelector, id) => {
@@ -324,6 +332,9 @@ function renderDashboardStockValue(products = state.products, loading = false) {
   const canViewStockValue = currentUser?.role === 'admin';
   valueCard.hidden = !canViewStockValue;
   if (!canViewStockValue) return;
+  const activeItems = products.filter(item => item.is_active !== false);
+  const valueNote = $('#dashboard-value-note');
+  if (valueNote) valueNote.textContent = loading ? '' : `Baseado em ${activeItems.filter(item => Number(item.average_cost || 0) > 0).length} de ${activeItems.length} itens com custo cadastrado`;
   $('#dashboard-value-count').textContent = loading ? 'Carregando…' : currency(products.filter(item => item.is_active !== false).reduce((total, item) => total + Number(item.stock || 0) * Number(item.average_cost || 0), 0));
 }
 
@@ -703,7 +714,7 @@ async function confirmSerialImport() {
 async function confirmProductImport() {
   if (!pendingProductImport.length) return;
   const button = $('#confirm-product-import');
-  if (!confirm(`Importar ${pendingProductImport.length} produto(s) para o sistema?`)) return;
+  if (!(await askConfirm(`Importar ${pendingProductImport.length} produto(s) para o sistema?`))) return;
   button.disabled = true;
   button.textContent = 'Importando…';
   try {
@@ -1312,14 +1323,14 @@ async function completeMaterialRequest(id) {
 
 async function deleteMaterialRequest(id) {
   if (currentUser?.role !== 'admin') return alert('Apenas administradores podem apagar solicitações.');
-  if (!confirm('Apagar esta solicitação definitivamente?')) return;
+  if (!(await askConfirm('Apagar esta solicitação definitivamente?'))) return;
   const { error } = await supabase.from('material_requests').delete().eq('id', id);
   if (error) return alert('Não foi possível apagar a solicitação. Execute o SQL desta atualização no Supabase.');
   await load();
 }
 
 async function closeReminder(id) {
-  if (!confirm('Marcar este lembrete como concluído?')) return;
+  if (!(await askConfirm('Marcar este lembrete como concluído?'))) return;
   const { error } = await supabase.from('dashboard_reminders').update({ status: 'concluido', closed_at: new Date().toISOString() }).eq('id', id);
   if (error) return alert('Não foi possível concluir o lembrete. Execute primeiro o SQL desta atualização no Supabase.');
   await load();
@@ -1531,7 +1542,7 @@ async function submitTechnicianPending(event) {
   if (action === 'transferir' && !$('#technician-pending-technician').value.trim()) return alert('Informe o novo técnico.');
   if (needsDue && !$('#technician-pending-due').value) return alert('Informe o novo prazo.');
   const label = {utilizado:'confirmar a instalação no cliente',devolvido:'devolver ao almoxarifado',transferir:'repassar para outro técnico',prorrogar:'prorrogar o prazo'}[action];
-  if (!confirm(`Confirma que deseja ${label}?`)) return;
+  if (!(await askConfirm(`Confirma que deseja ${label}?`))) return;
   if (submitButton) { submitButton.disabled = true; submitButton.textContent = 'Processando…'; }
   try {
     const result = action === 'utilizado'
@@ -2244,7 +2255,7 @@ async function deleteSerialHistory(id) {
   const item = state.serialItems.find(entry => entry.id === id), itemProduct = item && product(item.product_id);
   if (!item) return;
   const identifier = item.mac_address || item.serial_number || item.asset_tag || itemProduct?.name || 'esta unidade';
-  if (!confirm(`Apagar todo o histórico de ${identifier}? A unidade e seus dados atuais serão preservados. Esta ação não pode ser desfeita.`)) return;
+  if (!(await askConfirm(`Apagar todo o histórico de ${identifier}? A unidade e seus dados atuais serão preservados. Esta ação não pode ser desfeita.`))) return;
   const { error } = await supabase.rpc('delete_serial_history', { p_serial_item_id: id });
   if (error) return alert(error.message);
   state.serialMovements = state.serialMovements.filter(entry => entry.serial_item_id !== id);
@@ -2258,7 +2269,7 @@ async function deleteSerialItem(id) {
   if (!item) return;
   const itemProduct = product(item.product_id);
   const identifier = item.mac_address || item.serial_number || item.asset_tag || itemProduct?.name || 'esta unidade';
-  if (!confirm(`Excluir definitivamente ${identifier}? Isso removerá a unidade, empréstimos e todo o histórico dela. Esta ação não pode ser desfeita.`)) return;
+  if (!(await askConfirm(`Excluir definitivamente ${identifier}? Isso removerá a unidade, empréstimos e todo o histórico dela. Esta ação não pode ser desfeita.`))) return;
   const { error } = await supabase.rpc('delete_serial_item', { p_serial_item_id: id });
   if (error) return alert(error.message);
   state.serialItems = state.serialItems.filter(entry => entry.id !== id);
@@ -2616,7 +2627,7 @@ async function deleteClientLoan(id) {
   if (!loan) return;
   const serialItem = state.serialItems.find(item => item.id === loan.serial_item_id);
   const identifier = serialItem?.asset_tag || loan.asset_tag_original || serialItem?.mac_address || loan.mac_original || serialItem?.serial_number || loan.serial_original || 'sem identificação';
-  if (!confirm(`Excluir definitivamente o comodato ${identifier}?\n\nO registro e o histórico deste comodato serão apagados. O equipamento, o estoque e o histórico de movimentações não serão alterados.`)) return;
+  if (!(await askConfirm(`Excluir definitivamente o comodato ${identifier}?\n\nO registro e o histórico deste comodato serão apagados. O equipamento, o estoque e o histórico de movimentações não serão alterados.`))) return;
   const { error } = await supabase.rpc('delete_client_loan', { p_loan_id: id });
   if (error) return alert(error.message);
   await load();
@@ -2937,7 +2948,7 @@ async function finishInventory() {
     const note = $('#inventory-final-note').value.trim();
     if (hasDifferences && !note) throw new Error('Informe uma justificativa para os ajustes encontrados.');
     const preview = `Prévia da finalização:\n\n${correctCount} item(ns) correto(s)\n${divergenceCount} divergência(s)\n+${quantity(unitsToAdd)} unidade(s) a adicionar\n-${quantity(unitsToRemove)} unidade(s) a retirar\n\nFinalizar a conferência?`;
-    if (!confirm(preview)) return;
+    if (!(await askConfirm(preview))) return;
     const { error } = await supabase.rpc('finish_inventory', { p_inventory_id: session.id, p_final_note: note || null });
     if (error) throw error;
     $('#inventory-final-note').value = '';
@@ -3058,7 +3069,7 @@ async function toggleCollaborator(id) {
   const collaborator = state.collaborators.find(item => item.id === id);
   if (!collaborator) return;
   const action = collaborator.active ? 'desativar' : 'reativar';
-  if (!confirm(`${action[0].toUpperCase() + action.slice(1)} ${collaborator.name}? O histórico será preservado.`)) return;
+  if (!(await askConfirm(`${action[0].toUpperCase() + action.slice(1)} ${collaborator.name}? O histórico será preservado.`))) return;
   const { error } = await supabase.from('collaborators').update({ active: !collaborator.active, updated_at: new Date().toISOString() }).eq('id', id);
   if (error) return alert(error.message);
   await load();
@@ -3068,7 +3079,7 @@ async function toggleVehicle(id) {
   const vehicle = state.vehicles.find(item => item.id === id);
   if (!vehicle) return;
   const action = vehicle.active ? 'desativar' : 'reativar';
-  if (!confirm(`${action[0].toUpperCase() + action.slice(1)} ${vehicle.name}? O histórico será preservado.`)) return;
+  if (!(await askConfirm(`${action[0].toUpperCase() + action.slice(1)} ${vehicle.name}? O histórico será preservado.`))) return;
   const { error } = await supabase.from('vehicles').update({ active: !vehicle.active, updated_at: new Date().toISOString() }).eq('id', id);
   if (error) return alert(error.message);
   await load();
@@ -3076,7 +3087,7 @@ async function toggleVehicle(id) {
 
 async function deleteCollaborator(id) {
   const collaborator = state.collaborators.find(item => item.id === id);
-  if (!collaborator || !confirm(`Remover definitivamente ${collaborator.name}? Os registros anteriores serão preservados, mas o cadastro não poderá ser recuperado.`)) return;
+  if (!collaborator || !(await askConfirm(`Remover definitivamente ${collaborator.name}? Os registros anteriores serão preservados, mas o cadastro não poderá ser recuperado.`))) return;
   const { error } = await supabase.rpc('delete_collaborator', { p_collaborator_id: id });
   if (error) return alert(error.message);
   await load();
@@ -3084,7 +3095,7 @@ async function deleteCollaborator(id) {
 
 async function deleteVehicle(id) {
   const vehicle = state.vehicles.find(item => item.id === id);
-  if (!vehicle || !confirm(`Remover definitivamente o veículo ${vehicle.name}? Os registros anteriores serão preservados, mas o cadastro não poderá ser recuperado.`)) return;
+  if (!vehicle || !(await askConfirm(`Remover definitivamente o veículo ${vehicle.name}? Os registros anteriores serão preservados, mas o cadastro não poderá ser recuperado.`))) return;
   const { error } = await supabase.rpc('delete_vehicle', { p_vehicle_id: id });
   if (error) return alert(error.message);
   await load();
@@ -3094,7 +3105,7 @@ async function toggleSupplier(id) {
   const supplier = state.suppliers.find(item => item.id === id);
   if (!supplier) return;
   const action = supplier.active ? 'desativar' : 'reativar';
-  if (!confirm(`${action[0].toUpperCase() + action.slice(1)} ${supplier.name}? Os recebimentos anteriores serão preservados.`)) return;
+  if (!(await askConfirm(`${action[0].toUpperCase() + action.slice(1)} ${supplier.name}? Os recebimentos anteriores serão preservados.`))) return;
   const { error } = await supabase.from('suppliers').update({ active: !supplier.active, updated_at: new Date().toISOString() }).eq('id', id);
   if (error) return alert(error.message);
   await load();
@@ -3102,7 +3113,7 @@ async function toggleSupplier(id) {
 
 async function deleteSupplier(id) {
   const supplier = state.suppliers.find(item => item.id === id);
-  if (!supplier || !confirm(`Remover definitivamente ${supplier.name}? Os recebimentos anteriores continuarão mostrando o nome do fornecedor.`)) return;
+  if (!supplier || !(await askConfirm(`Remover definitivamente ${supplier.name}? Os recebimentos anteriores continuarão mostrando o nome do fornecedor.`))) return;
   const { error } = await supabase.from('suppliers').delete().eq('id', id);
   if (error) return alert(error.message);
   await load();
@@ -3112,7 +3123,7 @@ async function toggleLocation(id) {
   const location = state.locations.find(item => item.id === id);
   if (!location) return;
   const action = location.active ? 'desativar' : 'reativar';
-  if (!confirm(`${action[0].toUpperCase() + action.slice(1)} ${location.name}? O histórico será preservado.`)) return;
+  if (!(await askConfirm(`${action[0].toUpperCase() + action.slice(1)} ${location.name}? O histórico será preservado.`))) return;
   const { error } = await supabase.from('stock_locations').update({ active: !location.active, updated_at: new Date().toISOString() }).eq('id', id);
   if (error) return alert(error.message);
   await load();
@@ -3120,7 +3131,7 @@ async function toggleLocation(id) {
 
 async function deleteProduct(id) {
   const item = product(id);
-  if (!item || !confirm(`Remover o produto “${item.name}”? Se ele tiver histórico, será arquivado para preservar os registros.`)) return;
+  if (!item || !(await askConfirm(`Remover o produto “${item.name}”? Se ele tiver histórico, será arquivado para preservar os registros.`))) return;
   try {
     const data = await invokeAdminFunction('admin-products', 'DELETE', { id });
     await load();
@@ -3132,7 +3143,7 @@ async function deleteProduct(id) {
 
 async function deleteMovement(id) {
   const item = state.movements.find(movement => movement.id === id);
-  if (!item || !confirm(`Apagar esta movimentação? O estoque será ajustado automaticamente. Esta ação não pode ser desfeita.`)) return;
+  if (!item || !(await askConfirm(`Apagar esta movimentação? O estoque será ajustado automaticamente. Esta ação não pode ser desfeita.`))) return;
   try {
     const { error } = await supabase.rpc('delete_movement', { p_movement_id: id });
     if (error) throw error;
@@ -3144,7 +3155,7 @@ async function deleteMovement(id) {
 
 async function deleteUser(id) {
   const user = state.users.find(item => item.id === id);
-  if (!user || !confirm(`Remover o acesso de ${user.email}? Esta ação não pode ser desfeita.`)) return;
+  if (!user || !(await askConfirm(`Remover o acesso de ${user.email}? Esta ação não pode ser desfeita.`))) return;
   try {
     await invokeAdminFunction('admin-users', 'DELETE', { id });
     await loadUsers(); renderUsers();
@@ -3412,7 +3423,7 @@ $('#technician-pending-form').onsubmit = submitTechnicianPending;
 $('#delete-serial-history').onclick = () => deleteSerialHistory($('#delete-serial-history').dataset.serialItemId);
 $('#delete-serial-item').onclick = () => deleteSerialItem($('#delete-serial-item').dataset.serialItemId);
 async function logout() {
-  if (!confirm('Deseja sair da conta?')) return;
+  if (!(await askConfirm('Deseja sair da conta?'))) return;
   const { error } = await supabase.auth.signOut();
   if (error) return alert(error.message);
   setAccountMenu(false);

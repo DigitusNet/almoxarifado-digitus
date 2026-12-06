@@ -1,0 +1,104 @@
+/* pro-ui.css — camada visual do Lote 1. Carregada por último; só aparência, nenhum dado. */
+
+/* ---------- Menu lateral agrupado ---------- */
+#pro-nav{display:flex;flex-direction:column;gap:16px;min-width:0}
+.app-shell .sidebar #pro-nav{align-items:stretch;overflow:visible}
+.app-shell .sidebar .brand>span:last-child{display:flex}
+.app-shell .sidebar .digitus-almoxarifado-lockup-header{min-width:0;height:auto;gap:6px}
+.app-shell .sidebar .digitus-almoxarifado-lockup-header .digitus-core{width:104px;height:32px}
+.app-shell .sidebar .digitus-almoxarifado-lockup-header .digitus-core img{width:134px;height:32px}
+.app-shell .sidebar .digitus-almoxarifado-lockup-header .digitus-sector{font-size:15px}
+#pro-nav .nav-group{display:flex;flex-direction:column;gap:2px}
+#pro-nav .nav-group-title{margin:0 0 5px 10px;font:700 10px/1 'DM Sans',Arial,sans-serif;letter-spacing:.13em;text-transform:uppercase;color:#a9c8da}
+.app-shell .sidebar #pro-nav .nav-link{
+  display:flex;align-items:center;gap:11px;width:100%;flex:0 0 auto;
+  padding:9px 10px;border:0;border-radius:6px;background:transparent;box-shadow:none;
+  color:#dbe8f1;font-size:14px;font-weight:600;line-height:20px;text-align:left;white-space:normal;
+}
+.app-shell .sidebar #pro-nav .nav-link[hidden]{display:none}
+.app-shell .sidebar #pro-nav .nav-link span{display:inline;margin:0;font-size:inherit;line-height:inherit}
+.app-shell .sidebar #pro-nav .nav-link:first-letter{font-size:inherit}
+.app-shell .sidebar #pro-nav .nav-link:hover{background:#ffffff1a;color:#fff}
+.app-shell .sidebar #pro-nav .nav-link.active{background:var(--erp-orange);color:#fff;box-shadow:none}
+#pro-nav .nav-icon{width:20px;height:20px;flex:0 0 20px}
+
+.app-shell{display:grid;grid-template-columns:248px minmax(0,1fr);align-items:start}
+.app-shell > .sidebar{
+  position:sticky;top:0;width:248px;height:100vh;min-height:100vh;padding:16px 12px 12px;
+  flex-direction:column;align-items:stretch;gap:18px;overflow-x:hidden;overflow-y:auto;
+  border-bottom:0;box-shadow:2px 0 10px #173f5b30;
+}
+.app-shell .sidebar .brand{padding:2px 4px 4px}
+.app-shell .sidebar #pro-nav{flex:1 1 auto;overflow:visible}
+.app-shell .sidebar .sidebar-footer{margin:auto 0 0;padding:12px 0 0;border-top:1px solid #ffffff22}
+.app-shell .sidebar .account-button{width:100%;max-width:none}
+.app-shell .sidebar .account-button-name{flex:1;text-align:left}
+.app-shell .sidebar .account-popover{top:auto;bottom:calc(100% + 8px);left:0;right:auto;width:100%;min-width:240px}
+.app-shell > main{min-width:0;min-height:100vh;padding:26px 40px 44px}
+.app-shell > main .topbar{margin-left:0;margin-right:0;padding-left:4px;padding-right:4px}
+
+/* ---------- Avisos na tela ---------- */
+#pro-toasts{position:fixed;z-index:200;top:16px;right:16px;bottom:16px;width:min(420px,calc(100vw - 32px));display:flex;flex-direction:column;align-items:stretch;gap:10px;pointer-events:none}
+.pro-toast{pointer-events:auto;display:flex;align-items:flex-start;gap:12px;padding:12px 14px;border:1px solid #c9d9e3;border-left:5px solid #3b82b6;border-radius:6px;background:#fff;color:#16314a;box-shadow:0 10px 28px #173f5b40;animation:pro-toast-in .18s ease-out}
+.pro-toast-success{border-left-color:#2e9e6b}
+.pro-toast-error{border-left-color:#c8432d}
+.pro-toast-text{flex:1;min-width:0;margin:0;max-height:40vh;overflow-y:auto;overflow-wrap:anywhere;white-space:pre-wrap;font-size:14px;line-height:1.45}
+.pro-toast-close{flex:0 0 auto;padding:4px 9px;border:1px solid #c9d9e3;border-radius:4px;background:#f4f8fb;color:#29668a;font:700 12px 'DM Sans',Arial,sans-serif;cursor:pointer}
+.pro-toast-close:hover{background:#e3edf2}
+@keyframes pro-toast-in{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.pro-toast{animation:none}}
+
+/* ---------- Confirmações na tela ---------- */
+dialog#pro-confirm-dialog{width:min(440px,calc(100vw - 28px));padding:0;border:1px solid #c9d9e3;border-radius:8px;background:#fff;color:#16314a;box-shadow:0 24px 70px #0e273d66}
+dialog#pro-confirm-dialog::backdrop{background:#0b1e2e99}
+.pro-confirm-card{padding:22px}
+.pro-confirm-card h2{margin:0 0 10px;font:700 19px/1.25 'Space Grotesk','DM Sans',Arial,sans-serif;color:#16314a}
+.pro-confirm-message{margin:0;max-height:50vh;overflow-y:auto;overflow-wrap:anywhere;white-space:pre-wrap;font-size:14px;line-height:1.5;color:#35516a}
+.pro-confirm-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}
+.pro-confirm-actions button{min-height:40px;padding:9px 16px;border-radius:6px;font:700 14px 'DM Sans',Arial,sans-serif;cursor:pointer}
+.pro-confirm-cancel{border:1px solid #b7c9d6;background:#fff;color:#29668a}
+.pro-confirm-cancel:hover{background:#eef5f9}
+.pro-confirm-ok{border:1px solid #29668a;background:#29668a;color:#fff}
+.pro-confirm-ok:hover{background:#225576}
+.pro-confirm-ok.pro-danger{border-color:#b83a26;background:#c8432d}
+.pro-confirm-ok.pro-danger:hover{background:#a8321f}
+
+/* ---------- Indicador de carregamento da aba (usa o aria-busy que o app já define) ---------- */
+.view.active[aria-busy="true"]::before{
+  content:'Carregando…';display:block;flex:none;position:sticky;top:0;z-index:30;margin:0 0 14px;padding:10px 14px;
+  border:1px solid #c9d9e3;border-left:4px solid var(--erp-orange,#d87733);border-radius:6px;
+  background:linear-gradient(90deg,#fff 0%,#e8f1f6 50%,#fff 100%) 0 0/200% 100%;
+  color:#29668a;font:700 13px 'DM Sans',Arial,sans-serif;
+  animation:pro-load-in .2s ease .25s both,pro-load-shimmer 1.3s linear infinite;
+}
+.view.active[aria-busy="true"]>*{animation:pro-load-dim .2s ease .25s both}
+@keyframes pro-load-in{from{opacity:0}to{opacity:1}}
+@keyframes pro-load-dim{from{opacity:1}to{opacity:.55}}
+@keyframes pro-load-shimmer{from{background-position:200% 0}to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){
+  .view.active[aria-busy="true"]::before{animation:none}
+  .view.active[aria-busy="true"]>*{animation:none;opacity:.55}
+}
+
+/* ---------- Botões de ação perigosa ---------- */
+.danger-button{border:1px solid #c8432d;border-radius:4px;background:transparent;color:#b83a26}
+.danger-button:hover:not(:disabled){background:#fdecea;color:#9f2f1c}
+.danger-button:not(:first-child){margin-left:8px}
+.history-item .danger-button{margin-left:auto}
+
+/* ---------- Foco visível por teclado ---------- */
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible,[tabindex]:focus-visible{
+  outline:2px solid var(--erp-orange,#d87733);outline-offset:2px;
+}
+
+/* ---------- Painel: "Atenção hoje" e nota do valor do estoque ---------- */
+#dashboard-loan-alert{display:none!important}
+.pro-attention{display:flex;align-items:center;flex-wrap:wrap;gap:10px 14px;margin:0 0 14px;padding:10px 14px;border:1px solid #f0cbb0;border-left:4px solid var(--erp-orange,#d87733);border-radius:6px;background:#fff8f2}
+.pro-attention[hidden]{display:none}
+.pro-attention-title{flex:0 0 auto;font:700 13px 'DM Sans',Arial,sans-serif;letter-spacing:.04em;text-transform:uppercase;color:#a85a24}
+.pro-attention-list{display:flex;flex-wrap:wrap;gap:8px}
+.pro-attention-item{padding:6px 12px;border:1px solid #e8b995;border-radius:999px;background:#fff;color:#7a3f14;font:700 13px 'DM Sans',Arial,sans-serif;cursor:pointer}
+.pro-attention-item:hover{background:#ffeede}
+.dashboard-summary-value{height:auto;min-height:88px}
+.dashboard-summary-value small{display:block;margin-top:2px;font-size:10px;line-height:13px;font-weight:500;opacity:.85}
+.dashboard-summary-value small:empty{display:none}
