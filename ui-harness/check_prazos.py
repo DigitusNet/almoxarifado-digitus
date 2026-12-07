@@ -9,6 +9,8 @@ with sync_playwright() as p:
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.wait_for_function("document.querySelectorAll('#dashboard-requests-table tr').length >= 6", timeout=20000)
+    # a identificação é carregada em segundo plano: espera ela chegar
+    page.wait_for_function("document.querySelector('#dashboard-requests-table').innerText.includes('007136')", timeout=20000)
 
     print('Pendências dos técnicos (Painel) — status e identificação')
     rows = page.evaluate("[...document.querySelectorAll('#dashboard-requests-table tr')].map(r => r.innerText.replace(/\\s+/g,' ').trim())")
