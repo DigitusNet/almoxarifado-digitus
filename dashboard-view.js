@@ -1,13 +1,15 @@
 // Presentation only: no persistence or stock operations.
 export function pendingPage(rows, { technician='', status='', search='', page=1 }={}, product, deadline) {
   const normalized = text => String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR');
-  const filtered = rows.filter(row => (!technician || row.technician_name === technician) && (!status || deadline(row).key === status) && normalized(product(row.product_id)?.name).includes(normalized(search)))
+  const filtered = rows.filter(row => (!technician || row.technician_name === technician) && (!status || deadline(row).key === status) && normalized(`${product(row.product_id)?.name || ''} ${row.asset_tag || ''} ${row.serial_number || ''} ${row.mac_address || ''}`).includes(normalized(search)))
     .sort((a,b) => (deadline(a).key !== 'overdue') - (deadline(b).key !== 'overdue') || (new Date(a.due_at).getTime() || Infinity) - (new Date(b.due_at).getTime() || Infinity) || String(a.id).localeCompare(String(b.id)));
   const pages=Math.max(1,Math.ceil(filtered.length/8));
   page=Math.max(1,Math.min(page,pages));
   return { rows:filtered.slice((page-1)*8,page*8), total:filtered.length, pages, page };
 }
 let controls, currentPage=1, context;
+// Patrimônio, serial e MAC (só exibição) para achar o equipamento sem abrir a pendência.
+const identification=item=>{const lines=[item.asset_tag&&`Patrimônio: ${item.asset_tag}`,item.serial_number&&`Serial: ${item.serial_number}`,item.mac_address&&`MAC: ${item.mac_address}`].filter(Boolean);return lines.length?lines.map(text=>`<small class="pending-id">${text.replace(/&/g,'&amp;').replace(/</g,'&lt;')}</small>`).join(''):'—';};
 export function renderPendingPanel(rows, loadStatus, helpers) {
   context={rows,loadStatus,helpers};
   const body=document.getElementById('dashboard-requests-table');
@@ -25,7 +27,7 @@ export function renderPendingPanel(rows, loadStatus, helpers) {
     heading.append(summary);
     document.getElementById('dashboard-reminders-table').closest('section').hidden=true;
     controls=document.createElement('div'); controls.className='dashboard-pending-filters';
-    controls.innerHTML='<label>Técnico<select id="dashboard-technician-filter"><option value="">Todos os técnicos</option></select></label><label>Status<select id="dashboard-status-filter"><option value="">Todos os status</option><option value="overdue">Atrasado</option><option value="warning">Vence em breve</option><option value="ok">No prazo</option></select></label><label>Material<input id="dashboard-material-filter" type="search" placeholder="Pesquisar material" /></label>';
+    controls.innerHTML='<label>Técnico<select id="dashboard-technician-filter"><option value="">Todos os técnicos</option></select></label><label>Status<select id="dashboard-status-filter"><option value="">Todos os status</option><option value="overdue">Atrasado</option><option value="warning">Vence em breve</option><option value="ok">No prazo</option></select></label><label>Material<input id="dashboard-material-filter" type="search" placeholder="Material, patrimônio, serial ou MAC" /></label>';
     panel.querySelector('.table-wrap').before(controls);
     const footer=document.createElement('div'); footer.className='dashboard-pagination';
     footer.innerHTML='<span role="status" aria-live="polite"></span><div><button type="button" class="secondary-button" aria-label="Página anterior de pendências">Anterior</button><button type="button" class="secondary-button" aria-label="Próxima página de pendências">Próxima</button></div>';
@@ -50,7 +52,7 @@ export function renderPendingPanel(rows, loadStatus, helpers) {
   // The panel follows the rendered page (up to eight rows), never the total dataset.
   const visibleRows = loadStatus === 'success' ? Math.max(1, result.rows.length) : 1;
   panel.style.setProperty('--pending-visible-rows', visibleRows);
-  body.innerHTML=loadStatus==='loading'?'<tr><td colspan="7" class="empty">Carregando pendências…</td></tr>':loadStatus==='error'?'<tr><td colspan="7" class="empty">Não foi possível carregar as pendências.</td></tr>':result.rows.map(item=>{const state=deadline(item);return `<tr class="deadline-${state.key}"><td>${esc(item.technician_name)}</td><td>${esc(product(item.product_id)?.name||'Material')}</td><td>${quantity(item.quantity)}</td><td>${date(item.withdrawn_at)}</td><td>${date(item.due_at)}</td><td><span class="pending-status ${state.key}">${state.label}</span></td><td><button type="button" class="secondary-button" data-view-pending="${esc(item.id)}">Ver</button></td></tr>`;}).join('')||'<tr><td colspan="7" class="empty">Nenhuma pendência para os filtros selecionados.</td></tr>';
+  body.innerHTML=loadStatus==='loading'?'<tr><td colspan="8" class="empty">Carregando pendências…</td></tr>':loadStatus==='error'?'<tr><td colspan="8" class="empty">Não foi possível carregar as pendências.</td></tr>':result.rows.map(item=>{const state=deadline(item);return `<tr class="deadline-${state.key}"><td>${esc(item.technician_name)}</td><td>${esc(product(item.product_id)?.name||'Material')}</td><td>${identification(item)}</td><td>${quantity(item.quantity)}</td><td>${date(item.withdrawn_at)}</td><td>${date(item.due_at)}</td><td><span class="pending-status ${state.key}">${state.label}</span>${state.hint?`<small class="pending-hint">${esc(state.hint)}</small>`:''}</td><td><button type="button" class="secondary-button" data-view-pending="${esc(item.id)}">Ver</button></td></tr>`;}).join('')||'<tr><td colspan="8" class="empty">Nenhuma pendência para os filtros selecionados.</td></tr>';
   body.querySelectorAll('[data-view-pending]').forEach(button=>button.onclick=()=>open(button.dataset.viewPending));
   const footer=panel.querySelector('.dashboard-pagination');
   footer.querySelector('span').textContent=['loading','error'].includes(loadStatus)?'Aguardando dados':`${result.total} pendências · Página ${result.page} de ${result.pages}`;
