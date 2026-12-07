@@ -195,3 +195,92 @@
     try { localStorage.setItem(KEY, next ? '1' : '0'); } catch (_) { /* preferência não salva */ }
   });
 })();
+
+// Menu "⋯" nas linhas das tabelas: o botão de apagar/remover sai da frente
+// (menos clique errado) e continua sendo o MESMO botão, com a mesma função e a
+// mesma confirmação. Só muda de lugar na tela; nada é gravado aqui.
+(function proRowMenu() {
+  const ACTIONS = '.table-actions > .danger-button, .movement-row-actions > .danger-button';
+  let openMenu = null;
+
+  function closeMenu(restoreFocus) {
+    if (!openMenu) return;
+    const { toggle, list } = openMenu;
+    list.hidden = true;
+    toggle.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) toggle.focus();
+    openMenu = null;
+  }
+
+  function place(toggle, list) {
+    list.hidden = false;
+    const t = toggle.getBoundingClientRect();
+    const w = list.offsetWidth, h = list.offsetHeight;
+    const left = Math.max(8, Math.min(window.innerWidth - w - 8, t.right - w));
+    const below = t.bottom + 4;
+    const top = below + h > window.innerHeight - 8 ? Math.max(8, t.top - h - 4) : below;
+    list.style.left = `${left}px`;
+    list.style.top = `${top}px`;
+  }
+
+  function open(toggle, list) {
+    closeMenu(false);
+    place(toggle, list);
+    toggle.setAttribute('aria-expanded', 'true');
+    openMenu = { toggle, list };
+    list.querySelector('button')?.focus();
+  }
+
+  function wrap(button) {
+    const host = button.parentElement;
+    let menu = host.querySelector(':scope > .pro-row-menu');
+    if (!menu) {
+      menu = document.createElement('div');
+      menu.className = 'pro-row-menu';
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'pro-row-menu-toggle';
+      toggle.setAttribute('aria-haspopup', 'menu');
+      toggle.setAttribute('aria-expanded', 'false');
+      toggle.setAttribute('aria-label', 'Mais ações');
+      toggle.title = 'Mais ações';
+      toggle.textContent = '⋯';
+      const list = document.createElement('div');
+      list.className = 'pro-row-menu-list';
+      list.setAttribute('role', 'menu');
+      list.hidden = true;
+      toggle.addEventListener('click', event => {
+        event.stopPropagation();
+        if (openMenu?.list === list) closeMenu(false); else open(toggle, list);
+      });
+      list.addEventListener('click', () => closeMenu(false));
+      menu.append(toggle, list);
+      host.append(menu);
+    }
+    button.setAttribute('role', 'menuitem');
+    menu.querySelector('.pro-row-menu-list').append(button);
+  }
+
+  let queued = false;
+  function sweep() {
+    queued = false;
+    document.querySelectorAll(ACTIONS).forEach(wrap);
+  }
+  function schedule() {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(sweep);
+  }
+
+  document.addEventListener('click', event => {
+    if (openMenu && !openMenu.list.contains(event.target)) closeMenu(false);
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && openMenu) { closeMenu(true); event.stopPropagation(); }
+  }, true);
+  window.addEventListener('resize', () => closeMenu(false));
+  document.addEventListener('scroll', () => closeMenu(false), true);
+
+  new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
+  schedule();
+})();
