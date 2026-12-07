@@ -57,7 +57,18 @@ const users = [
   { id: 'u-operador', email: 'operador@teste.invalid', full_name: 'Operador Teste', role: 'operador', active: true },
 ];
 
+// Lançamentos e empréstimos inventados, só para exercitar paginação e valores zerados.
+const extraMovements = Array.from({ length: 60 }, (_, i) => ({
+  id: id('m', 100 + i), movement_type: i % 2 ? 'entrada' : 'saida', field_usage: false,
+  product_id: id('p', [1, 3, 11, 10][i % 4]), quantity: 1 + (i % 3), created_at: ago(1 + i * 0.5),
+}));
+const tool_loans = Array.from({ length: 30 }, (_, i) => ({
+  id: id('tl', i + 1), serial_item_id: null, collaborator_id: id('c', 1 + (i % 2)),
+  collaborator_name: i % 2 ? 'Técnico Dois' : 'Técnico Um', issued_at: ago(2 + i), due_at: ago(1.5 + i),
+  returned_at: ago(1 + i), loan_type: 'ferramenta', note: null, created_at: ago(2 + i), updated_at: ago(1 + i),
+}));
+
 export const fixtures = {
-  profiles, users, products, collaborators, vehicles, stock_locations, technician_pendencies,
-  movements: [{ id: id('m', 1), movement_type: 'saida', field_usage: false, product_id: id('p', 4), quantity: 1, created_at: ago(40) }],
+  profiles, users, products, collaborators, vehicles, stock_locations, technician_pendencies, tool_loans,
+  movements: [{ id: id('m', 1), movement_type: 'saida', field_usage: false, product_id: id('p', 4), quantity: 1, created_at: ago(40) }, ...extraMovements],
 };

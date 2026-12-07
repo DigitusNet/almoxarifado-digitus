@@ -36,16 +36,18 @@ with sync_playwright() as p:
     page.evaluate("document.querySelector('#pro-nav [data-view=products]').click()"); page.wait_for_timeout(900)
     d = page.evaluate("""(() => {
       const el = document.querySelector('.view.active .danger-button'); if (!el) return null;
-      const cs = getComputedStyle(el); const prev = el.previousElementSibling;
-      const r = el.getBoundingClientRect(); const pr = prev ? prev.getBoundingClientRect() : null;
-      return { color: cs.color, bg: cs.backgroundColor, border: cs.borderColor, ml: parseFloat(cs.marginLeft), gap: pr ? r.left - pr.right : 99 };
+      const cs = getComputedStyle(el);
+      const menu = el.closest('.pro-row-menu'); const prev = menu ? menu.previousElementSibling : null;
+      const mcs = menu ? getComputedStyle(menu) : null;
+      const r = menu ? menu.getBoundingClientRect() : { left: 0 }; const pr = prev ? prev.getBoundingClientRect() : null;
+      return { color: cs.color, bg: cs.backgroundColor, border: cs.borderColor, ml: mcs ? parseFloat(mcs.marginLeft) : 0, gap: pr ? r.left - pr.right : 99 };
     })()""")
     ok(d is not None, 'há um botão .danger-button na aba Produtos')
     if d:
         r_, g_, b_ = rgb(d['color'])
         ok(r_ > 140 and r_ > g_ + 60 and r_ > b_ + 60, f'texto do botão perigoso é vermelho ({d["color"]})')
         ok(d['bg'] in ('rgba(0, 0, 0, 0)', 'transparent'), f'fundo transparente ({d["bg"]})')
-        ok(d['ml'] >= 8 and d['gap'] >= 8, f'separado do vizinho (margem {d["ml"]}px, espaço {d["gap"]:.1f}px)')
+        ok(d['ml'] >= 8 and d['gap'] >= 8, f'menu ⋯ separado do vizinho (margem {d["ml"]}px, espaço {d["gap"]:.1f}px)')
     hist = page.evaluate("""(() => {
       const box = document.createElement('div'); box.className = 'history-item'; box.style.width = '600px';
       box.innerHTML = '<span>texto</span><button class="danger-button">Excluir</button>';

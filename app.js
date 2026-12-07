@@ -1347,6 +1347,7 @@ function renderProducts() {
   const categories = [...new Set(activeProducts().filter(item => !isEpiProduct(item)).map(item => item.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
   categorySelect.innerHTML = '<option value="">Todas as categorias</option>' + categories.map(category => `<option value="${esc(category)}">${esc(category)}</option>`).join('');
   categorySelect.value = categories.includes(selectedCategory) ? selectedCategory : '';
+  if (canViewCosts && !statusSelect.querySelector('[value="nocost"]')) statusSelect.insertAdjacentHTML('beforeend', '<option value="nocost">Sem custo cadastrado</option>');
   const category = categorySelect.value, statusFilter = statusSelect.value;
   const products = activeProducts().filter(item => {
     if (isEpiProduct(item)) return false;
@@ -1355,12 +1356,13 @@ function renderProducts() {
     const matchesStatus = !statusFilter
       || statusFilter === 'available' && Number(item.stock) > 0 && !low(item)
       || statusFilter === 'low' && low(item) && Number(item.stock) > 0
-      || statusFilter === 'out' && Number(item.stock) === 0;
+      || statusFilter === 'out' && Number(item.stock) === 0
+      || statusFilter === 'nocost' && !(Number(item.average_cost) > 0);
     return matchesPreset && matchesCategory && matchesStatus && `${item.name} ${item.code} ${item.category}`.toLowerCase().includes(query);
   });
   renderWindowedTable($('#products-table'), products, item => {
     const image = productImageUrl(item);
-    return `<tr><td><div class="product-name-cell">${image ? `<span class="product-thumbnail"><img src="${esc(image)}" alt="Foto de ${esc(item.name)}" /></span>` : ''}<div><b>${esc(item.name)}</b><small>${esc([item.brand, item.model].filter(Boolean).join(' · ') || (item.tracking_mode === 'serializado' ? 'Rastreável por serial/MAC' : 'Controle por quantidade'))}</small></div></div></td><td>${esc(item.code)}</td><td>${esc(item.category)}</td>${canViewCosts ? `<td><b>${currency(item.average_cost)}</b><small>por ${unitName(item.unit_of_measure)}</small></td>` : ''}<td><b>${stockLabel(item)}</b><small>mínimo: ${quantity(item.minimum)} ${unitName(item.unit_of_measure)}</small></td><td>${status(item)}</td><td><div class="table-actions">${canEdit ? `<button class="secondary-button" data-edit-product="${item.id}">Editar</button>` : ''}${canDelete ? `<button class="danger-button" data-delete-product="${item.id}">Apagar</button>` : ''}${!canEdit && !canDelete ? '—' : ''}</div></td></tr>`;
+    return `<tr><td><div class="product-name-cell">${image ? `<span class="product-thumbnail"><img src="${esc(image)}" alt="Foto de ${esc(item.name)}" /></span>` : ''}<div><b>${esc(item.name)}</b><small>${esc([item.brand, item.model].filter(Boolean).join(' · ') || (item.tracking_mode === 'serializado' ? 'Rastreável por serial/MAC' : 'Controle por quantidade'))}</small></div></div></td><td>${esc(item.code)}</td><td>${esc(item.category)}</td>${canViewCosts ? `<td>${Number(item.average_cost) > 0 ? `<b>${currency(item.average_cost)}</b><small>por ${unitName(item.unit_of_measure)}</small>` : '<span class="no-cost">sem custo</span>'}</td>` : ''}<td><b>${stockLabel(item)}</b><small>mínimo: ${quantity(item.minimum)} ${unitName(item.unit_of_measure)}</small></td><td>${status(item)}</td><td><div class="table-actions">${canEdit ? `<button class="secondary-button" data-edit-product="${item.id}">Editar</button>` : ''}${canDelete ? `<button class="danger-button" data-delete-product="${item.id}">Apagar</button>` : ''}${!canEdit && !canDelete ? '—' : ''}</div></td></tr>`;
   }, `<tr><td colspan="${canViewCosts ? 7 : 6}" class="empty">Nenhum produto encontrado.</td></tr>`, () => {
   document.querySelectorAll('[data-edit-product]').forEach(button => button.onclick = () => openProductEditor(button.dataset.editProduct));
   document.querySelectorAll('[data-delete-product]').forEach(button => button.onclick = () => deleteProduct(button.dataset.deleteProduct));
@@ -1975,6 +1977,8 @@ function financialEntries() {
   return [...receiptEntries, ...movementEntries].sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
 }
 
+const statementPager = { page: 1, key: '' };
+const loanPager = { page: 1, key: '' };
 function renderStatement() {
   const table = $('#statement-table');
   if (!table || currentUser?.role !== 'admin') return;
@@ -2002,7 +2006,18 @@ function renderStatement() {
   });
   const periodBalance = filtered.reduce((total, item) => total + (item.type === 'entrada' ? item.total : -item.total), 0);
   $('#statement-period-total').textContent = `Saldo do período: ${currency(periodBalance)}`;
-  table.innerHTML = filtered.map(item => `<tr><td>${date(item.date)}</td><td><span class="badge ${item.type === 'entrada' ? 'ok' : 'saida'}">${item.type === 'entrada' ? 'Entrada' : 'Saída'}</span></td><td>${esc(item.description)}</td><td><b>${esc(item.item)}</b><small>${esc(item.code || 'Sem código')}</small></td><td>${quantity(item.quantity)}</td><td>${currency(item.unitCost)}</td><td><b class="statement-total ${item.type}">${item.type === 'entrada' ? '+' : '-'} ${currency(item.total)}</b></td></tr>`).join('') || '<tr><td colspan="7" class="empty">Nenhum lançamento encontrado para este filtro.</td></tr>';
+  const pageSize = Number($('#statement-page-size')?.value || 25);
+  const filterKey = [search, type, from, to, pageSize].join('|');
+  if (statementPager.key !== filterKey) { statementPager.key = filterKey; statementPager.page = 1; }
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+  statementPager.page = Math.min(Math.max(1, statementPager.page), pageCount);
+  const pageStart = (statementPager.page - 1) * pageSize;
+  const pageRows = filtered.slice(pageStart, pageStart + pageSize);
+  $('#statement-page-summary').textContent = filtered.length ? `${pageStart + 1}–${Math.min(pageStart + pageSize, filtered.length)} de ${filtered.length} lançamentos` : '0–0 de 0 lançamentos';
+  $('#statement-page-label').textContent = `Página ${statementPager.page} de ${pageCount}`;
+  $('#statement-prev-page').disabled = statementPager.page <= 1;
+  $('#statement-next-page').disabled = statementPager.page >= pageCount;
+  table.innerHTML = pageRows.map(item => `<tr><td>${date(item.date)}</td><td><span class="badge ${item.type === 'entrada' ? 'ok' : 'saida'}">${item.type === 'entrada' ? 'Entrada' : 'Saída'}</span></td><td>${esc(item.description)}</td><td><b>${esc(item.item)}</b><small>${esc(item.code || 'Sem código')}</small></td><td>${quantity(item.quantity)}</td><td>${item.unitCost > 0 ? currency(item.unitCost) : '<span class="no-cost">—</span>'}</td><td><b class="statement-total ${item.type}">${item.total > 0 ? `${item.type === 'entrada' ? '+' : '-'} ${currency(item.total)}` : '—'}</b></td></tr>`).join('') || '<tr><td colspan="7" class="empty">Nenhum lançamento encontrado para este filtro.</td></tr>';
 }
 
 function populateReceiptSuppliers() {
@@ -2329,7 +2344,18 @@ function renderLoans() {
       && (!from || day >= from) && (!to || day <= to);
   });
 
-  table.innerHTML = filteredLoans.map(loan => {
+  const loanPageSize = Number($('#loan-page-size')?.value || 25);
+  const loanKey = [query, statusFilter, technicianFilter.value, equipmentFilter.value, from, to, loanPageSize].join('|');
+  if (loanPager.key !== loanKey) { loanPager.key = loanKey; loanPager.page = 1; }
+  const loanPageCount = Math.max(1, Math.ceil(filteredLoans.length / loanPageSize));
+  loanPager.page = Math.min(Math.max(1, loanPager.page), loanPageCount);
+  const loanStart = (loanPager.page - 1) * loanPageSize;
+  const pageLoans = filteredLoans.slice(loanStart, loanStart + loanPageSize);
+  $('#loan-page-summary').textContent = filteredLoans.length ? `${loanStart + 1}–${Math.min(loanStart + loanPageSize, filteredLoans.length)} de ${filteredLoans.length} empréstimos` : '0–0 de 0 empréstimos';
+  $('#loan-page-label').textContent = `Página ${loanPager.page} de ${loanPageCount}`;
+  $('#loan-prev-page').disabled = loanPager.page <= 1;
+  $('#loan-next-page').disabled = loanPager.page >= loanPageCount;
+  table.innerHTML = pageLoans.map(loan => {
     const item = state.serialItems.find(entry => entry.id === loan.serial_item_id), itemProduct = item && product(item.product_id);
     const currentStatus = loanStatus(loan), issuer = loan.issued_by_name || state.users.find(user => user.id === loan.issued_by)?.name || 'Não informado';
     const returner = loan.returned_by_name || state.users.find(user => user.id === loan.returned_by)?.name || '—';
@@ -3557,6 +3583,9 @@ $('#lab-search').oninput = debounce(renderLaboratory);
 document.querySelectorAll('#loan-search, #loan-status-filter, #loan-technician-filter, #loan-equipment-filter, #loan-period-from, #loan-period-to').forEach(input => input.addEventListener(input.tagName === 'INPUT' ? 'input' : 'change', renderLoans));
 document.querySelectorAll('[data-loan-card-filter]').forEach(button => button.onclick = () => { $('#loan-status-filter').value = button.dataset.loanCardFilter; renderLoans(); });
 $('#clear-loan-filters').onclick = () => { $('#loan-search').value = ''; $('#loan-status-filter').value = ''; $('#loan-technician-filter').value = ''; $('#loan-equipment-filter').value = ''; $('#loan-period-from').value = ''; $('#loan-period-to').value = ''; renderLoans(); };
+$('#loan-page-size').onchange = () => { loanPager.page = 1; renderLoans(); };
+$('#loan-prev-page').onclick = () => { if (loanPager.page > 1) { loanPager.page--; renderLoans(); } };
+$('#loan-next-page').onclick = () => { loanPager.page++; renderLoans(); };
 $('#loan-item').onchange = updateLoanItemDetails;
 $('#client-loan-search').oninput = renderClientLoans;
 const clientLoanListSearch = $('#client-loan-list-search');
@@ -3619,6 +3648,9 @@ $('#history-prev-page').onclick = () => { if (movementHistoryPage > 1) { movemen
 $('#history-next-page').onclick = () => { movementHistoryPage++; renderMovement(); };
 document.querySelectorAll('[data-statement-filter]').forEach(element => { element.oninput = renderStatement; element.onchange = renderStatement; });
 $('#clear-statement-filters').onclick = () => { document.querySelectorAll('[data-statement-filter]').forEach(element => { element.value = ''; }); renderStatement(); };
+$('#statement-page-size').onchange = () => { statementPager.page = 1; renderStatement(); };
+$('#statement-prev-page').onclick = () => { if (statementPager.page > 1) { statementPager.page--; renderStatement(); } };
+$('#statement-next-page').onclick = () => { statementPager.page++; renderStatement(); };
 function updateMovementRecipientPlaceholder() {
   const placeholders = { tecnico: 'Ex.: João Silva — Equipe externa', veiculo: 'Ex.: Carro 01 — Equipe Norte', cliente: 'Ex.: Cliente ou endereço', outro: 'Descreva o destino' };
   const holderType = $('#movement-holder-type').value, recipient = $('#movement-person');
