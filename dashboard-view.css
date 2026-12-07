@@ -97,3 +97,26 @@ main.dashboard-mode #dashboard .dashboard-operations{gap:12px}
 #dashboard .dashboard-secondary-empty .dashboard-operation-heading{border-bottom:0;padding-bottom:0!important}
 @media(max-width:1000px){#dashboard .dashboard-summary-card:nth-child(3n){border-right:0}#dashboard .dashboard-summary-value{height:65px}#dashboard .dashboard-deadline-summary{gap:14px}}
 @media(max-width:600px){#dashboard .dashboard-summary-card{height:86px;padding:12px 14px}#dashboard .dashboard-summary-card span{font-size:12px}#dashboard .dashboard-summary-card:nth-child(3n){border-right:1px solid #ffffff20}#dashboard .dashboard-summary-card:nth-child(2n){border-right:0}#dashboard .dashboard-pending-panel .dashboard-operation-heading{align-items:flex-start;flex-direction:column;gap:12px;padding:14px}#dashboard .dashboard-command-title h2{font-size:17px}#dashboard .dashboard-deadline-summary{width:100%;gap:28px}#dashboard .dashboard-deadline-summary strong{font-size:18px}#dashboard .dashboard-pending-filters{grid-template-columns:1fr 1fr;padding:10px 14px;gap:10px}#dashboard .dashboard-pending-filters label:last-child{grid-column:1/-1}#dashboard .dashboard-pagination{padding:10px 14px}}
+
+/* Painel travado: a tela cabe na janela e só a tabela de pendências rola por dentro; o rodapé de paginação fica sempre visível. */
+@media(min-width:851px){
+main.dashboard-mode{height:100vh;box-sizing:border-box;display:flex;flex-direction:column}
+main.dashboard-mode>.topbar{flex:none}
+main.dashboard-mode #dashboard.active{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+#dashboard .cards,#dashboard .dashboard-loan-alert{flex:none}
+main.dashboard-mode #dashboard .dashboard-operations{flex:1 1 auto;min-height:0;grid-template-rows:minmax(0,1fr) auto}
+#dashboard .dashboard-pending-panel{height:auto;min-height:300px;max-height:none}
+#dashboard .dashboard-pending-panel .table-wrap{flex:1 1 0;min-height:0;overflow:auto}
+#dashboard .dashboard-pending-panel .dashboard-pagination{flex:none}
+#dashboard .dashboard-pending-panel td{padding-top:4px;padding-bottom:4px}
+}
+@media(min-width:851px) and (max-height:860px){
+main.dashboard-mode>.topbar{margin-bottom:8px}
+main.dashboard-mode #dashboard .dashboard-loan-alert,#dashboard .dashboard-alert-strip{margin-bottom:8px}
+#dashboard .dashboard-summary-card{height:76px;padding:10px 16px}
+#dashboard .cards{margin-bottom:10px}
+#dashboard .dashboard-pending-panel .dashboard-operation-heading{min-height:52px;padding:8px 20px}
+#dashboard .dashboard-pending-filters{padding:8px 16px}
+#dashboard .dashboard-operation-panel:not(.dashboard-pending-panel) .dashboard-operation-heading{min-height:36px;padding:6px 16px}
+#dashboard .dashboard-operation-panel .empty{padding:8px 12px}
+}

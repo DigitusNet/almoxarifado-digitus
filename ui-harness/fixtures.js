@@ -44,6 +44,7 @@ const technician_pendencies = [
   { n: 4, tech: 'Técnico Dois', prod: 4, w: 0.2, hoursLeft: 20, asset: '007136', serial: '2227207004941', mac: '00-EB-D8-54-2B-AC' },
   { n: 5, tech: 'Técnico Um', prod: 5, w: 0.8, hoursLeft: 5, asset: '007320', serial: 'TG5241-AAA', mac: '7C1CF1CA7EE7' },
   { n: 6, tech: 'Técnico Um', prod: 5, w: 0.1, hoursLeft: 72, asset: '007293', serial: null, mac: null },
+  ...Array.from({ length: 10 }, (_, i) => ({ n: 20 + i, tech: i % 2 ? 'Técnico Dois' : 'Técnico Um', prod: 5, w: 0.1, hoursLeft: 100 + i, asset: `0080${i}0`, serial: `SN-LOTE-${i}`, mac: `AA-BB-CC-00-00-0${i}` })),
 ].map(p => ({
   id: id('t', p.n), movement_id: id('m', p.n), product_id: id('p', p.prod), quantity: 1, technician_name: p.tech,
   withdrawn_at: ago(p.w), due_at: p.hoursLeft ? new Date(Date.now() + p.hoursLeft * 3600 * 1000).toISOString() : p.due > 0 ? ago(p.due) : ahead(-p.due), work_order: null, mac_address: null,
@@ -76,7 +77,8 @@ const openLoanFixtures = [20, 5, 72].map((h, i) => ({
   issued_at: ago(0.1), due_at: new Date(Date.now() + h * 3600 * 1000).toISOString(),
   returned_at: null, loan_type: 'temporario', note: null, created_at: ago(0.1), updated_at: ago(0.1),
 }));
-const pendingUnitData = { 4: ['007136', '2227207004941', '00-EB-D8-54-2B-AC'], 5: ['007320', 'TG5241-AAA', '7C1CF1CA7EE7'], 6: ['007293', null, null] };
+const pendingUnitData = { 4: ['007136', '2227207004941', '00-EB-D8-54-2B-AC'], 5: ['007320', 'TG5241-AAA', '7C1CF1CA7EE7'], 6: ['007293', null, null],
+  ...Object.fromEntries(Array.from({ length: 10 }, (_, i) => [20 + i, [`0080${i}0`, `SN-LOTE-${i}`, `AA-BB-CC-00-00-0${i}`]])) };
 const pendingUnits = Object.entries(pendingUnitData).map(([n, [asset, serial, mac]]) => ({
   id: id('s', 10 + Number(n)), product_id: id('p', Number(n) === 4 ? 4 : 5), serial_number: serial, mac_address: mac, asset_tag: asset,
   status: 'com_colaborador', current_location_id: null, current_technician: 'Técnico', customer_name: null, created_at: ago(30), updated_at: ago(1),
