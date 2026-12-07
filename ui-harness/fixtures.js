@@ -46,8 +46,8 @@ const technician_pendencies = [
   { n: 6, tech: 'Técnico Um', prod: 5, w: 0.1, hoursLeft: 72, asset: '007293', serial: null, mac: null },
 ].map(p => ({
   id: id('t', p.n), movement_id: id('m', p.n), product_id: id('p', p.prod), quantity: 1, technician_name: p.tech,
-  withdrawn_at: ago(p.w), due_at: p.hoursLeft ? new Date(Date.now() + p.hoursLeft * 3600 * 1000).toISOString() : p.due > 0 ? ago(p.due) : ahead(-p.due), work_order: null, mac_address: p.mac ?? null,
-  serial_number: p.serial ?? null, asset_tag: p.asset ?? null, note: null, resolution: 'aberta', finalized_at: null,
+  withdrawn_at: ago(p.w), due_at: p.hoursLeft ? new Date(Date.now() + p.hoursLeft * 3600 * 1000).toISOString() : p.due > 0 ? ago(p.due) : ahead(-p.due), work_order: null, mac_address: null,
+  serial_number: null, asset_tag: null, note: null, resolution: 'aberta', finalized_at: null,
   created_by: 'u-admin', created_at: ago(p.w), updated_at: ago(p.w),
 }));
 
@@ -76,13 +76,22 @@ const openLoanFixtures = [20, 5, 72].map((h, i) => ({
   issued_at: ago(0.1), due_at: new Date(Date.now() + h * 3600 * 1000).toISOString(),
   returned_at: null, loan_type: 'temporario', note: null, created_at: ago(0.1), updated_at: ago(0.1),
 }));
+const pendingUnitData = { 4: ['007136', '2227207004941', '00-EB-D8-54-2B-AC'], 5: ['007320', 'TG5241-AAA', '7C1CF1CA7EE7'], 6: ['007293', null, null] };
+const pendingUnits = Object.entries(pendingUnitData).map(([n, [asset, serial, mac]]) => ({
+  id: id('s', 10 + Number(n)), product_id: id('p', Number(n) === 4 ? 4 : 5), serial_number: serial, mac_address: mac, asset_tag: asset,
+  status: 'com_colaborador', current_location_id: null, current_technician: 'Técnico', customer_name: null, created_at: ago(30), updated_at: ago(1),
+}));
+const technician_pending_items = Object.keys(pendingUnitData).map(n => ({
+  pending_id: id('t', Number(n)), serial_item_id: id('s', 10 + Number(n)), created_at: ago(1),
+}));
+
 const serial_items = [{
   id: id('s', 1), product_id: id('p', 12), serial_number: 'MF-0001', mac_address: null, asset_tag: '007999',
   status: 'disponivel', current_location_id: id('l', 1), current_technician: null, customer_name: null, created_at: ago(60), updated_at: ago(60),
-}];
+}, ...pendingUnits];
 
 export const fixtures = {
-  profiles, users, products, collaborators, vehicles, stock_locations, technician_pendencies, serial_items,
+  profiles, users, products, collaborators, vehicles, stock_locations, technician_pendencies, serial_items, technician_pending_items,
   tool_loans: [...openLoanFixtures, ...tool_loans],
   movements: [{ id: id('m', 1), movement_type: 'saida', field_usage: false, product_id: id('p', 4), quantity: 1, created_at: ago(40) }, ...extraMovements],
 };

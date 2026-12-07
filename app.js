@@ -260,6 +260,12 @@ async function prepareActiveView() {
     if (id === 'users') await loadUsers();
     if (sequence !== viewReadSequence) return;
     renderActiveView();
+    if (id === 'dashboard') {
+      // Não bloqueia o Painel: a coluna Identificação das pendências preenche quando as unidades chegarem.
+      ensureReadData(['serialItems', 'technicianPendingItems'])
+        .then(() => { pendingUnitsLoadedOnce = true; if (sequence === viewReadSequence) renderDashboardOperations(); })
+        .catch(error => console.warn('Identificação das pendências indisponível.', error));
+    }
     if (id === 'client-loans') await Promise.all([loadClientLoanLocations().then(renderClientLoans), loadClientLoanMetrics(), loadClientLoansPage()]);
     ready = true;
   } catch (error) {
@@ -1265,6 +1271,7 @@ function render() {
   addPackageUnitOption();
 }
 
+let pendingUnitsLoadedOnce = false;
 function renderDashboardOperations() {
   const overdue = state.toolLoans.filter(loanOverdue).sort((a, b) => new Date(a.due_at) - new Date(b.due_at));
   const openReminders = state.reminders.filter(item => item.status === 'aberto').sort((a, b) => new Date(a.due_date) - new Date(b.due_date));
@@ -1284,7 +1291,12 @@ function renderDashboardOperations() {
   $('#dashboard-overdue-loans-table').innerHTML = overdue.map((loan, index) => `<tr><td>${index + 1}</td><td>${esc(loan.collaborator_name || 'Não informado')}</td><td>${date(loan.due_at)}</td><td><button class="dashboard-icon-action" data-dashboard-loan="${loan.id}" type="button" aria-label="Ver empréstimo">◉</button></td></tr>`).join('') || '<tr><td colspan="4" class="empty">Nenhum empréstimo em atraso.</td></tr>';
   $('#dashboard-reminders-table').innerHTML = remindersStatus === 'loading' ? '<tr><td colspan="4" class="empty">Carregando lembretes...</td></tr>' : remindersStatus === 'error' ? '<tr><td colspan="4" class="empty">Não foi possível carregar os lembretes. Tente novamente.</td></tr>' : openReminders.map(item => `<tr><td>${esc(item.recipient)}</td><td>${esc(item.description)}</td><td>${date(item.due_date)}</td><td><button class="dashboard-icon-action danger" data-close-reminder="${item.id}" type="button" aria-label="Concluir lembrete">×</button></td></tr>`).join('') || '<tr><td colspan="4" class="empty">Nenhum lembrete registrado.</td></tr>';
   $('#dashboard-expiring-table').innerHTML = expired.map(item => `<tr><td>${esc(item.product_name || product(item.product_id)?.name || 'Material')}</td><td>${esc(item.batch_number || 'Não informado')}</td><td>${dateOnly(item.expiry_date)}</td><td><button class="dashboard-icon-action" data-dashboard-expiry="${item.receipt_id}" type="button" aria-label="Ver recebimento">◉</button></td></tr>`).join('') || '<tr><td colspan="4" class="empty">Nenhum material vencido.</td></tr>';
-  renderPendingPanel(openPendencies, pendenciesStatus, { product, deadline:pendingDeadlineState, esc, date, quantity, open:openTechnicianPending });
+  // Patrimônio, serial e MAC ficam na unidade vinculada à pendência (não na pendência); a aba Painel carrega isso em segundo plano.
+  const unitsLoaded = pendingUnitsLoadedOnce;
+  const unitsById = unitsLoaded ? new Map(state.serialItems.map(unit => [unit.id, unit])) : null;
+  const linksByPending = unitsLoaded ? groupBy(state.technicianPendingItems, 'pending_id') : null;
+  const identify = item => unitsLoaded ? (linksByPending.get(item.id) || []).map(link => unitsById.get(link.serial_item_id)).filter(Boolean) : null;
+  renderPendingPanel(openPendencies, pendenciesStatus, { product, deadline:pendingDeadlineState, esc, date, quantity, open:openTechnicianPending, identify });
   document.querySelectorAll('[data-dashboard-loan]').forEach(button => button.onclick = () => {
     view('loans');
     $('#loan-status-filter').value = 'atrasado';
@@ -3472,6 +3484,7 @@ async function logout() {
   clientLoanLoadSequence++;
   viewReadSequence++;
   state = { products: [], movements: [], users: [], usersLoadNote: '', collaborators: [], vehicles: [], locations: [], suppliers: [], serialItems: [], serialMovements: [], toolLoans: [], clientLoans: [], clientLoansLoadError: '', receipts: [], receiptItems: [], inventorySessions: [], inventoryCounts: [], reminders: [], materialRequests: [], technicianPendencies: [], technicianPendingEvents: [], technicianPendingItems: [], technicianPendenciesLoadError: '', vehicleKits: [], vehicleKitRequirements: [], vehicleKitItems: [], vehicleKitEvents: [], vehicleKitsLoadError: '', loadStatus: { clientLoans:'idle', reminders:'idle', materialRequests:'idle', technicianPendencies:'idle' }, loadErrors: {}, productFilter: 'all', clientLoanImport: null };
+  pendingUnitsLoadedOnce = false;
   $('#login-form').reset();
   $('#auth-gate').hidden = false;
 }
