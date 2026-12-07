@@ -75,11 +75,11 @@ with sync_playwright() as p:
     rows = page.locator('#loans-table tr').count()
     summ = page.locator('#loan-page-summary').inner_text() if page.locator('#loan-page-summary').count() else ''
     ok(0 < rows <= 25, f'empréstimos: no máximo 25 linhas por página ({rows})')
-    ok(re.match(r'1–25 de 30', summ) is not None, f'empréstimos: resumo "1–25 de 30" ({summ!r})')
+    ok(re.match(r'1–25 de 33', summ) is not None, f'empréstimos: resumo "1–25 de 33" ({summ!r})')
     if page.locator('#loan-next-page').count():
         page.click('#loan-next-page'); page.wait_for_timeout(400)
         summ2 = page.locator('#loan-page-summary').inner_text()
-        ok(summ2.startswith('26–30'), f'empréstimos: próxima página mostra 26–30 ({summ2!r})')
+        ok(summ2.startswith('26–33'), f'empréstimos: próxima página mostra 26–33 ({summ2!r})')
     else:
         ok(False, 'empréstimos: botão "Próxima" existe')
 

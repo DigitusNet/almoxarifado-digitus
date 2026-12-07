@@ -319,12 +319,22 @@ function setModuleLoadSuccess(module) {
   state.loadStatus[module] = 'success';
   delete state.loadErrors[module];
 }
+// "Vence em breve" vale para pendências e empréstimos: só nas últimas 12 horas antes do prazo.
+const DEADLINE_WARNING_MS = 12 * 60 * 60 * 1000;
+function timeLeftLabel(ms) {
+  const minutes = Math.ceil(ms / 60000);
+  if (minutes < 60) return `faltam ${Math.max(1, minutes)} min`;
+  const hours = Math.ceil(ms / 3600000);
+  if (hours <= 24) return `faltam ${hours} h`;
+  const days = Math.ceil(ms / 86400000);
+  return `faltam ${days} ${days === 1 ? 'dia' : 'dias'}`;
+}
 function pendingDeadlineState(item) {
   if (item.resolution !== 'aberta') return { key:'done', label:'⚪ Finalizado' };
   const remaining = new Date(item.due_at).getTime() - Date.now();
   if (remaining < 0) return { key:'overdue', label:'🔴 Atrasado' };
-  if (remaining <= 24 * 60 * 60 * 1000) return { key:'warning', label:'🟡 Vence em breve' };
-  return { key:'ok', label:'🟢 No prazo' };
+  if (remaining <= DEADLINE_WARNING_MS) return { key:'warning', label:'🟡 Vence em breve', hint:timeLeftLabel(remaining) };
+  return { key:'ok', label:'🟢 No prazo', hint:timeLeftLabel(remaining) };
 }
 
 function renderDashboardStockValue(products = state.products, loading = false) {
@@ -1019,8 +1029,10 @@ const loanStatus = loan => {
     return { key: 'devolvido_prazo', label: 'Devolvido no prazo', badge: 'ok' };
   }
   if (loanOverdue(loan)) return { key: 'atrasado', label: 'Atrasado', badge: 'out' };
-  if (loan.due_at && localDateKey(loan.due_at) === localDateKey()) return { key: 'hoje', label: 'Vencendo hoje', badge: 'low' };
-  return { key: 'aberto', label: 'Em andamento', badge: 'saida' };
+  const dueIn = loan.due_at ? new Date(loan.due_at).getTime() - Date.now() : null;
+  // A chave 'hoje' foi mantida porque os filtros e cartões já a usam; o rótulo agora é "Vence em breve" (últimas 12 h).
+  if (dueIn !== null && dueIn <= DEADLINE_WARNING_MS) return { key: 'hoje', label: 'Vence em breve', badge: 'low', hint: timeLeftLabel(dueIn) };
+  return { key: 'aberto', label: 'Em andamento', badge: 'saida', hint: dueIn !== null ? timeLeftLabel(dueIn) : '' };
 };
 const isLoanEquipment = item => {
   const itemProduct = item && product(item.product_id);
@@ -2359,7 +2371,7 @@ function renderLoans() {
     const item = state.serialItems.find(entry => entry.id === loan.serial_item_id), itemProduct = item && product(item.product_id);
     const currentStatus = loanStatus(loan), issuer = loan.issued_by_name || state.users.find(user => user.id === loan.issued_by)?.name || 'Não informado';
     const returner = loan.returned_by_name || state.users.find(user => user.id === loan.returned_by)?.name || '—';
-    return `<tr><td><b>${esc(itemProduct?.name || 'Item')}</b><small>Patrimônio: ${esc(item?.asset_tag || '—')} · Serial: ${esc(item?.serial_number || '—')}</small></td><td>${esc(loan.collaborator_name || '—')}</td><td>${date(loan.issued_at)}</td><td>${loan.due_at ? date(loan.due_at) : 'Prazo não informado'}</td><td>${loan.returned_at ? date(loan.returned_at) : '—'}</td><td><span class="badge ${currentStatus.badge}">${esc(currentStatus.label)}</span></td><td><small>${loan.note ? `Retirada: ${esc(loan.note)}<br>` : ''}${loan.return_note ? `Devolução: ${esc(loan.return_note)}<br>` : ''}Registrado por: ${esc(issuer)}${loan.returned_at ? `<br>Devolvido por: ${esc(returner)}` : ''}</small></td><td><div class="table-actions"><button class="text-button" data-loan-item-history="${item?.id || ''}">Histórico</button><button class="secondary-button" data-print-loan="${loan.id}">Termo</button>${!loan.returned_at ? `<button class="primary small-primary" data-return-loan="${loan.id}">Registrar devolução</button>` : ''}</div></td></tr>`;
+    return `<tr><td><b>${esc(itemProduct?.name || 'Item')}</b><small>Patrimônio: ${esc(item?.asset_tag || '—')} · Serial: ${esc(item?.serial_number || '—')}</small></td><td>${esc(loan.collaborator_name || '—')}</td><td>${date(loan.issued_at)}</td><td>${loan.due_at ? date(loan.due_at) : 'Prazo não informado'}</td><td>${loan.returned_at ? date(loan.returned_at) : '—'}</td><td><span class="badge ${currentStatus.badge}">${esc(currentStatus.label)}</span>${currentStatus.hint ? `<small class="pending-hint">${esc(currentStatus.hint)}</small>` : ''}</td><td><small>${loan.note ? `Retirada: ${esc(loan.note)}<br>` : ''}${loan.return_note ? `Devolução: ${esc(loan.return_note)}<br>` : ''}Registrado por: ${esc(issuer)}${loan.returned_at ? `<br>Devolvido por: ${esc(returner)}` : ''}</small></td><td><div class="table-actions"><button class="text-button" data-loan-item-history="${item?.id || ''}">Histórico</button><button class="secondary-button" data-print-loan="${loan.id}">Termo</button>${!loan.returned_at ? `<button class="primary small-primary" data-return-loan="${loan.id}">Registrar devolução</button>` : ''}</div></td></tr>`;
   }).join('') || '<tr><td colspan="8" class="empty">Nenhum empréstimo encontrado para os filtros selecionados.</td></tr>';
 
   const loanableItems = state.serialItems.filter(item => item.status === 'disponivel' && isLoanEquipment(item));
@@ -3374,7 +3386,7 @@ $('#add-loan').onclick = () => {
   if (!state.serialItems.some(item => item.status === 'disponivel' && isLoanEquipment(item))) return alert('Cadastre uma ferramenta ou equipamento patrimonial disponível antes de registrar um empréstimo.');
   $('#loan-form').reset();
   renderLoans();
-  const now = new Date(), defaultDue = new Date(now.getTime() + 14 * 60 * 60 * 1000);
+  const now = new Date(), defaultDue = new Date(now.getTime() + 24 * 60 * 60 * 1000);
   $('#loan-issued-at').value = localDateTimeInputValue(now);
   $('#loan-issued-at').readOnly = currentUser?.role !== 'admin';
   $('#loan-due').value = localDateTimeInputValue(defaultDue);
