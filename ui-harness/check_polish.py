@@ -33,7 +33,7 @@ with sync_playwright() as p:
 
     print('Ações perigosas e foco (desktop)')
     b, page = open_page(p)
-    page.evaluate("document.querySelector('#pro-nav [data-view=products]').click()"); page.wait_for_timeout(900)
+    page.evaluate("document.querySelector('#pro-nav [data-view=registry]').click()"); page.wait_for_timeout(900)
     d = page.evaluate("""(() => {
       const el = document.querySelector('.view.active .danger-button'); if (!el) return null;
       const cs = getComputedStyle(el);
@@ -42,7 +42,7 @@ with sync_playwright() as p:
       const r = menu ? menu.getBoundingClientRect() : { left: 0 }; const pr = prev ? prev.getBoundingClientRect() : null;
       return { color: cs.color, bg: cs.backgroundColor, border: cs.borderColor, ml: mcs ? parseFloat(mcs.marginLeft) : 0, gap: pr ? r.left - pr.right : 99 };
     })()""")
-    ok(d is not None, 'há um botão .danger-button na aba Produtos')
+    ok(d is not None, 'há um botão .danger-button na aba Cadastros')
     if d:
         r_, g_, b_ = rgb(d['color'])
         ok(r_ > 140 and r_ > g_ + 60 and r_ > b_ + 60, f'texto do botão perigoso é vermelho ({d["color"]})')

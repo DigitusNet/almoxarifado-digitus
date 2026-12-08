@@ -17,7 +17,7 @@ with sync_playwright() as p:
     page.on('pageerror', lambda e: errors.append(str(e)))
 
     print('Item 1 — ações de apagar dentro de um menu "⋯"')
-    for view, scope in [('products', '#products-table'), ('registry', '[data-registry-section="collaborators"] tbody'), ('movement', '#movement-history')]:
+    for view, scope in [('registry', '[data-registry-section="collaborators"] tbody'), ('movement', '#movement-history')]:
         go(page, view)
         total = page.evaluate("(s) => document.querySelectorAll(s + ' .danger-button').length", scope)
         shown = visible_danger(page, scope)
@@ -26,30 +26,31 @@ with sync_playwright() as p:
         ok(shown == 0, f'{view}: nenhum botão de apagar solto na linha (visíveis: {shown})')
         ok(toggles > 0, f'{view}: linhas têm o botão ⋯ ({toggles})')
 
-    go(page, 'products')
-    toggle = page.locator('#products-table .pro-row-menu-toggle').first
+    go(page, 'registry')
+    toggle = page.locator('[data-registry-section="collaborators"] tbody .pro-row-menu-toggle').first
     toggle.click(); page.wait_for_timeout(200)
-    ok(page.locator('#products-table .pro-row-menu-list:not([hidden]) .danger-button').first.is_visible(), 'products: menu aberto mostra "Apagar"')
-    ok(toggle.get_attribute('aria-expanded') == 'true', 'products: aria-expanded=true com o menu aberto')
+    ok(page.locator('[data-registry-section="collaborators"] tbody .pro-row-menu-list:not([hidden]) .danger-button').first.is_visible(), 'registry: menu aberto mostra "Apagar"')
+    ok(toggle.get_attribute('aria-expanded') == 'true', 'registry: aria-expanded=true com o menu aberto')
     page.keyboard.press('Escape'); page.wait_for_timeout(200)
-    ok(page.locator('#products-table .pro-row-menu-list:not([hidden])').count() == 0, 'products: Esc fecha o menu')
+    ok(page.locator('[data-registry-section="collaborators"] tbody .pro-row-menu-list:not([hidden])').count() == 0, 'registry: Esc fecha o menu')
     toggle.click(); page.wait_for_timeout(200)
-    page.locator('#products-table .pro-row-menu-list:not([hidden]) .danger-button').first.click(); page.wait_for_timeout(400)
-    ok(page.locator('#pro-confirm-dialog[open]').count() == 1, 'products: Apagar abre a confirmação na tela')
+    page.locator('[data-registry-section="collaborators"] tbody .pro-row-menu-list:not([hidden]) .danger-button').first.click(); page.wait_for_timeout(400)
+    ok(page.locator('#pro-confirm-dialog[open]').count() == 1, 'registry: Apagar abre a confirmação na tela')
     page.locator('#pro-confirm-dialog button', has_text=re.compile('cancelar', re.I)).first.click(); page.wait_for_timeout(300)
     writes = page.evaluate('window.__writes.length')
     ok(writes == 0, f'cancelar a confirmação não escreve nada (escritas: {writes})')
 
     print('Item 2 — custo zerado aparece como "sem custo"')
     go(page, 'products')
-    cells = page.evaluate("[...document.querySelectorAll('#products-table tr')].map(r => r.children[3]?.innerText.replace(/\\s+/g,' ').trim() || '')")
-    ok(len(cells) > 0 and not any('R$ 0,00' in c for c in cells), f'produtos: nenhuma célula mostra "R$ 0,00" ({[c for c in cells if "R$ 0,00" in c][:2]})')
-    ok(any('sem custo' in c.lower() for c in cells), 'produtos: itens sem custo mostram "sem custo"')
-    ok(any('R$ 280,00' in c or 'R$\xa0280,00' in c for c in cells), 'produtos: custo real continua aparecendo (R$ 280,00)')
-    page.select_option('#product-status-filter', 'nocost'); page.wait_for_timeout(500)
+    ok('R$ 0,00' not in page.inner_text('#products'), 'produtos: nenhum "R$ 0,00" na aba')
+    page.click('#products-table tr:nth-child(1)'); page.wait_for_timeout(400)
+    ok('R$ 280,00' in page.inner_text('#product-detail').replace('\xa0', ' '), 'produtos: custo real aparece no painel (R$ 280,00)')
+    page.click('#products-table tr:nth-child(3)'); page.wait_for_timeout(400)
+    ok('sem custo' in page.inner_text('#product-detail').lower(), 'produtos: item sem custo mostra "sem custo cadastrado" no painel')
+    page.evaluate("() => { const s = document.querySelector('#product-status-filter'); s.value = 'nocost'; s.dispatchEvent(new Event('change', {bubbles: true})); }"); page.wait_for_timeout(500)
     n = page.locator('#products-table tr').count()
     ok(n == 7, f'filtro "sem custo cadastrado" lista os 7 itens sem custo (achou {n})')
-    page.select_option('#product-status-filter', ''); page.wait_for_timeout(300)
+    page.evaluate("() => { const s = document.querySelector('#product-status-filter'); s.value = ''; s.dispatchEvent(new Event('change', {bubbles: true})); }"); page.wait_for_timeout(300)
     go(page, 'statement')
     rows = page.evaluate("[...document.querySelectorAll('#statement-table tr')].map(r => [...r.children].slice(5).map(c => c.innerText.replace(/\\s+/g,' ').trim()))")
     flat = [c for r in rows for c in r]

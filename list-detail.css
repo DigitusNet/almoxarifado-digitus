@@ -1,0 +1,32 @@
+/* Padrão único das abas: filtros em chips + lista simples + painel de detalhes ao lado.
+   Cada aba só define as cores dos seus chips/etiquetas no próprio CSS. */
+.view .ui-list-panel tbody tr:hover td{background:#f5fafc}
+.view .ui-chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 12px}
+.view .ui-chip{--chip-bg:#163c57;--chip-fg:#163c57;display:inline-flex;align-items:center;gap:7px;padding:6px 13px;border:1px solid #d5e3ea;border-radius:16px;background:#fff;color:#4a6577;font:600 12.5px 'DM Sans',sans-serif;cursor:pointer}
+.view .ui-chip b{color:#163c57;font-weight:700}
+.view .ui-chip:hover{border-color:#9fb8c7}
+.view .ui-chip.active{background:#163c57;border-color:#163c57;color:#fff}
+.view .ui-chip.active b{color:#fff}
+.view .ui-layout{display:grid;grid-template-columns:minmax(0,1fr) 370px;gap:14px;align-items:start}
+.view .ui-list-panel tbody tr{cursor:pointer}
+.view .ui-list-panel tbody tr.selected td{background:#e8f1fb}
+.view .ui-list-panel tbody tr.selected td:first-child{box-shadow:inset 3px 0 0 #29668a}
+.view .ui-detail{position:sticky;top:82px;min-height:260px;padding:18px;border:1px solid #d7e4ea;border-radius:10px;background:#fff;box-shadow:0 8px 22px #173f5b12}
+.view .ui-detail-empty{padding:44px 14px;text-align:center;color:#6b8394;font-size:13px;line-height:1.5}
+.view .ui-detail-empty b{display:block;margin-bottom:6px;color:#163c57;font-size:15px}
+.view .ui-detail-empty p{margin:0}
+.view .ui-detail-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px}
+.view .ui-detail-head h3{margin:0;color:#163c57;font:800 20px/1.2 'DM Sans',sans-serif;overflow-wrap:anywhere}
+.view .ui-detail-head p{margin:3px 0 0;color:#6b8394;font-size:13px}
+.view .ui-detail-head .badge{flex:none;min-width:0;padding:4px 11px}
+.view .ui-detail-fields{display:grid;grid-template-columns:auto 1fr;gap:7px 14px;margin:0 0 14px;font-size:13px}
+.view .ui-detail-fields dt{color:#6b8394}
+.view .ui-detail-fields dd{margin:0;color:#163c57;font-weight:600;overflow-wrap:anywhere}
+.view .ui-detail-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid #e3edf1}
+.view .ui-detail-actions .secondary-button{flex:1 1 90px;padding:8px 10px;font-size:13px}
+.view .ui-chip[data-tone]::before{content:'';width:8px;height:8px;border-radius:50%;background:var(--chip-fg)}
+.view .ui-chip.active[data-tone]{background:var(--chip-bg);border-color:var(--chip-fg);color:var(--chip-fg)}
+.view .ui-chip.active[data-tone] b{color:var(--chip-fg)}
+@media(max-width:1100px){.view .ui-layout{grid-template-columns:1fr}.view .ui-detail{position:static}}
+.view .ui-detail-actions .danger-link{margin-left:auto;padding:8px 4px;border:0;background:none;color:#a32d2d;font:600 12.5px 'DM Sans',sans-serif;cursor:pointer;text-decoration:underline}
+.view .ui-detail-thumb{width:100%;max-height:150px;margin-bottom:14px;border-radius:8px;object-fit:contain;background:#f3f7fa}

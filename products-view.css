@@ -1,18 +1,9 @@
-/* Produtos: filtros de situação em chips, categoria em etiqueta e estoque colorido (somente visual) */
+/* Produtos: só o que é específico da aba (o padrão de chips/lista/painel está em list-detail.css) */
 #products #product-status-filter{display:none}
-#products .product-chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 12px}
-#products .product-chip{--chip-bg:#163c57;--chip-fg:#163c57;display:inline-flex;align-items:center;gap:7px;padding:6px 13px;border:1px solid #d5e3ea;border-radius:16px;background:#fff;color:#4a6577;font:600 12.5px 'DM Sans',sans-serif;cursor:pointer}
-#products .product-chip b{color:#163c57;font-weight:700}
-#products .product-chip:hover{border-color:#9fb8c7}
-#products .product-chip[data-product-situation]::before{content:'';width:8px;height:8px;border-radius:50%;background:var(--chip-fg)}
-#products .product-chip.active{background:#163c57;border-color:#163c57;color:#fff}
-#products .product-chip.active b{color:#fff}
-#products .product-chip.active[data-product-situation]{background:var(--chip-bg);border-color:var(--chip-fg);color:var(--chip-fg)}
-#products .product-chip.active[data-product-situation] b{color:var(--chip-fg)}
-#products .product-chip[data-product-situation="available"]{--chip-bg:#e3f4e8;--chip-fg:#1b6b35}
-#products .product-chip[data-product-situation="low"]{--chip-bg:#fdf0d5;--chip-fg:#9a5b00}
-#products .product-chip[data-product-situation="out"]{--chip-bg:#fcebeb;--chip-fg:#a32d2d}
-#products .product-chip[data-product-situation="nocost"]{--chip-bg:#eceff2;--chip-fg:#4c6272}
+#products .ui-chip[data-tone="available"]{--chip-bg:#e3f4e8;--chip-fg:#1b6b35}
+#products .ui-chip[data-tone="low"]{--chip-bg:#fdf0d5;--chip-fg:#9a5b00}
+#products .ui-chip[data-tone="out"]{--chip-bg:#fcebeb;--chip-fg:#a32d2d}
+#products .ui-chip[data-tone="nocost"]{--chip-bg:#eceff2;--chip-fg:#4c6272}
 #products .product-code{color:#6b8394;font-size:12.5px;letter-spacing:.2px}
 #products .product-category-tag{display:inline-block;padding:3px 10px;border-radius:12px;background:#eef4f8;color:#3d5a70;font-size:12px;font-weight:600}
 #products .product-stock.is-low{color:#9a5b00}
