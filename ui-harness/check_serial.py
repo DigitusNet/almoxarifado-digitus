@@ -15,7 +15,7 @@ with sync_playwright() as p:
 
     print(' filtros por status (chips)')
     chips = [c.strip() for c in page.eval_on_selector_all('#serial-chips button', 'els=>els.map(e=>e.textContent.replace(/\\s+/g," "))')]
-    ok(any(c.startswith('Todos') and c.endswith('18') for c in chips), f'chip Todos com o total ({chips})')
+    ok(any(c.startswith('Todos') and c.endswith('19') for c in chips), f'chip Todos com o total ({chips})')
     ok(any(c.startswith('Em estoque') and c.endswith('5') for c in chips), 'chip Em estoque com a contagem')
     ok(any(c.startswith('Com técnico') and c.endswith('13') for c in chips), 'chip Com técnico com a contagem')
     ok(not page.is_visible('.serial-catalog-summary') and not page.is_visible('#serial-status-filter'), 'cartões e lista de status antigos saíram da frente')
@@ -57,6 +57,15 @@ with sync_playwright() as p:
     t = page.inner_text('#serial-detail')
     ok('007999' in t and 'últimos movimentos' in t.lower() and 'Técnico Um' in t, 'mostra os últimos movimentos da unidade')
     ok(page.evaluate("document.querySelectorAll('#serial-detail .serial-detail-move').length") == 3, 'no máximo 3 movimentos')
+
+    print(' quem está com a unidade')
+    page.fill('#serial-search', '007320'); page.wait_for_timeout(700)
+    ok(page.evaluate("[...document.querySelectorAll('#serial-detail dt')].some(d=>d.textContent==='Técnico')"), 'unidade com técnico mostra o campo "Técnico"')
+    page.fill('#serial-search', '008201'); page.wait_for_timeout(700)
+    t = page.inner_text('#serial-detail')
+    ok(page.evaluate("[...document.querySelectorAll('#serial-detail dt')].some(d=>d.textContent==='Cliente')") and 'Cliente Teste Silva' in t, 'unidade instalada mostra o campo "Cliente" com o nome do cliente')
+    ok('Instalado' in t, 'e o status Instalado')
+    page.fill('#serial-search', ''); page.wait_for_timeout(700)
 
     print(' busca')
     page.fill('#serial-search', '007320'); page.wait_for_timeout(700)

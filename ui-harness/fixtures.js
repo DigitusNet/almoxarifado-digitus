@@ -96,7 +96,10 @@ const serial_items = [{
 ].map(([n, prod, asset, serial, mac]) => ({
   id: id('s', n), product_id: id('p', prod), serial_number: serial, mac_address: mac, asset_tag: asset,
   status: 'disponivel', current_location_id: id('l', 1), current_technician: null, customer_name: null, created_at: ago(20), updated_at: ago(20),
-})), ...pendingUnits];
+})), {
+  id: id('s', 6), product_id: id('p', 5), serial_number: 'SN-INST-1', mac_address: 'CC-11-22-33-44-01', asset_tag: '008201',
+  status: 'instalado_cliente', current_location_id: null, current_technician: null, customer_name: 'Cliente Teste Silva', created_at: ago(40), updated_at: ago(10),
+}, ...pendingUnits];
 
 export const fixtures = {
   profiles, users, products, collaborators, vehicles, stock_locations, technician_pendencies, serial_items, technician_pending_items,

@@ -1051,9 +1051,11 @@ function renderSerialDetail() {
   const itemProduct = product(item.product_id), location = state.locations.find(entry => entry.id === item.current_location_id);
   const canManageSerial = ['admin', 'operador'].includes(currentUser?.role);
   const field = (label, value) => value ? `<dt>${label}</dt><dd>${esc(value)}</dd>` : '';
-  const where = item.current_technician || location?.name || item.customer_name || '—';
+  const holderFields = item.current_technician ? field('Técnico', item.current_technician) + field('Local', location?.name)
+    : item.customer_name ? field('Cliente', item.customer_name)
+    : field('Onde está', location?.name || '—');
   box.innerHTML = `<div class="serial-detail-head"><div><h3>${esc(serialIdentMain(item))}</h3><p>${esc(itemProduct?.name || 'Item removido')}${itemProduct?.code ? ` · ${esc(itemProduct.code)}` : ''}</p></div><span class="badge ${serialStatusClass(item.status)}" data-serial-status="${esc(item.status)}">${esc(serialStatusName(item.status))}</span></div>`
-    + `<dl class="serial-detail-fields">${field('Onde está', where)}${item.withdrawn_at ? field('Retirada', date(item.withdrawn_at)) : ''}${item.due_at ? field('Prazo', date(item.due_at)) : ''}${field('Patrimônio', item.asset_tag)}${field('MAC', item.mac_address)}${field('Serial', item.serial_number)}</dl>`
+    + `<dl class="serial-detail-fields">${holderFields}${item.withdrawn_at ? field('Retirada', date(item.withdrawn_at)) : ''}${item.due_at ? field('Prazo', date(item.due_at)) : ''}${field('Patrimônio', item.asset_tag)}${field('MAC', item.mac_address)}${field('Serial', item.serial_number)}</dl>`
     + `<div class="serial-detail-actions">${item.status !== 'baixado' ? `<button class="secondary-button" type="button" data-move-serial="${esc(item.id)}">Mover</button>` : ''}${canManageSerial ? `<button class="secondary-button" type="button" data-edit-serial="${esc(item.id)}">Editar</button>` : ''}<button class="text-button" type="button" data-history-serial="${esc(item.id)}">Histórico completo</button></div>`
     + '<div class="serial-detail-moves-wrap"><h4>Últimos movimentos</h4><ul id="serial-detail-moves"><li class="muted">Carregando…</li></ul></div>';
   box.querySelectorAll('[data-move-serial]').forEach(button => button.onclick = () => openSerialTransfer(button.dataset.moveSerial));
