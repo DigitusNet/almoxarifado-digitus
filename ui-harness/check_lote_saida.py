@@ -1,0 +1,97 @@
+import os, sys, json
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from common import ok, open_page, finish, sync_playwright
+
+def scan(page, code):
+    page.fill('#scanner-manual-code', code)
+    page.press('#scanner-manual-code', 'Enter')
+    page.wait_for_timeout(500)
+
+def writes(page):
+    return page.evaluate("window.__writes")
+
+with sync_playwright() as p:
+    b, page = open_page(p, 1600, 1000)
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.set_default_timeout(2500)
+    page.evaluate("document.querySelector('#pro-nav [data-view=movement]').click()"); page.wait_for_timeout(1500)
+    print('Saída em lote para técnico')
+
+    ok(page.is_visible('#movement-batch') and 'Ler código' in page.inner_text('#movement-batch'), 'ao abrir, o lado direito já mostra a lista vazia com a orientação (não fica tela em branco)')
+    page.click('[data-movement-type=saida]'); page.wait_for_timeout(200)
+    page.select_option('#movement-holder-type', 'tecnico'); page.wait_for_timeout(300)
+    ok(page.is_visible('#movement-batch'), 'em saída para técnico aparece "Itens desta saída" ao lado')
+    pos = page.evaluate("(()=>{const f=document.querySelector('#movement .form-panel').getBoundingClientRect(),b=document.querySelector('#movement-batch').getBoundingClientRect();return [f.right,b.left,f.top,b.top]})()")
+    ok(pos[1] >= pos[0] and abs(pos[2]-pos[3]) < 60, f'a lista fica ao lado direito do cartão (cartão termina em {pos[0]:.0f}, lista começa em {pos[1]:.0f})')
+
+    print(' leitura de vários equipamentos')
+    page.click('#scan-movement-code'); page.wait_for_timeout(300)
+    scan(page, '008101')
+    ok(page.is_visible('#code-scanner-dialog'), 'o leitor continua aberto depois de ler (próximo equipamento)')
+    scan(page, 'SN-ONU-2')
+    scan(page, 'BB-11-22-33-44-01')
+    rows = page.locator('.movement-batch-item')
+    ok(rows.count() == 3, f'3 equipamentos na lista ({rows.count()})')
+    text = page.inner_text('#movement-batch')
+    ok('AA-11-22-33-44-01' in text and 'SN-ONU-1' in text and '008101' in text, 'cada linha mostra MAC, serial e patrimônio')
+    ok('ONU Modelo B' in text and 'Roteador Modelo A' in text, 'cada linha mostra o produto (ONU e Roteador juntos)')
+    scan(page, '008101')
+    ok(page.locator('.movement-batch-item').count() == 3, 'ler o mesmo equipamento de novo não duplica')
+    ok('já está' in page.inner_text('#scanner-message'), 'avisa que o equipamento já está na lista')
+    scan(page, '007136')
+    ok(page.locator('.movement-batch-item').count() == 3, 'equipamento que não está disponível não entra na lista')
+    page.click('#code-scanner-dialog [data-close-dialog]'); page.wait_for_timeout(300)
+    ok(page.is_visible('#scan-movement-code') and not page.is_visible('#movement-product') and not page.is_visible('#movement-quantity'), 'com itens na lista, o cartão fica só com Ler código (produto e quantidade somem)')
+    ok('3' in page.inner_text('#movement-batch-count'), 'contador mostra 3 itens')
+    ok('3 itens' in page.inner_text('#movement-submit'), f'botão diz quantos itens ({page.inner_text("#movement-submit").strip()})')
+
+    print(' remover item')
+    page.click('.movement-batch-item:nth-child(2) [data-batch-remove]'); page.wait_for_timeout(200)
+    ok(page.locator('.movement-batch-item').count() == 2 and 'SN-ONU-2' not in page.inner_text('#movement-batch'), 'remover tira o item escolhido')
+    page.click('#scan-movement-code'); page.wait_for_timeout(300)
+    scan(page, 'SN-ONU-2')
+    page.click('#code-scanner-dialog [data-close-dialog]'); page.wait_for_timeout(300)
+    ok(page.locator('.movement-batch-item').count() == 3, 'item removido pode ser lido de novo')
+
+    print(' salvar: uma saída por equipamento')
+    page.fill('#movement-person', 'Técnico Um')
+    page.evaluate("window.__writes.length = 0")
+    page.click('#movement-submit'); page.wait_for_timeout(1500)
+    w = [x for x in writes(page)]
+    rpcs = [x for x in w if x['target'] == 'record_integrated_technician_movement']
+    ok(len(w) == 3 and len(rpcs) == 3, f'3 gravações, todas de saída para técnico ({len(w)} gravações)')
+    ok(all(x['args']['p_quantity'] == 1 and len(x['args']['p_units']) == 1 for x in rpcs), 'cada gravação é de 1 unidade (uma pendência por equipamento)')
+    ok(all(x['args']['p_technician'] == 'Técnico Um' for x in rpcs), 'técnico igual em todas')
+    ok(len({x['args']['p_due_at'] for x in rpcs}) == 1 and len({x['args']['p_withdrawn_at'] for x in rpcs}) == 1, 'mesma retirada e mesmo prazo em todas')
+    ok({x['args']['p_units'][0]['asset_tag'] or x['args']['p_units'][0]['serial_number'] or x['args']['p_units'][0]['mac'] for x in rpcs} and
+       sorted(x['args']['p_product_id'][-2:] for x in rpcs) == sorted(['05','05','04']), f'produtos corretos: 2 ONUs e 1 roteador')
+    ok(page.evaluate("document.querySelector('#dashboard').classList.contains('active') || getComputedStyle(document.querySelector('#dashboard')).display!=='none'"), 'depois de salvar volta ao Painel')
+
+    print(' falha parcial')
+    page.evaluate("document.querySelector('#pro-nav [data-view=movement]').click()"); page.wait_for_timeout(800)
+    ok(page.locator('.movement-batch-item').count() == 0, 'lista zerada depois de salvar tudo')
+    page.click('[data-movement-type=saida]'); page.select_option('#movement-holder-type', 'tecnico'); page.wait_for_timeout(200)
+    page.click('#scan-movement-code'); page.wait_for_timeout(300)
+    scan(page, '008101'); scan(page, '008102'); scan(page, '009101')
+    page.click('#code-scanner-dialog [data-close-dialog]'); page.wait_for_timeout(300)
+    page.fill('#movement-person', 'Técnico Um')
+    page.evaluate("() => { window.__writes.length = 0; window.__rpcFail = (n,a)=> a.p_units[0].asset_tag==='008102' ? 'Este equipamento já possui uma pendência aberta' : null; }")
+    page.click('#movement-submit'); page.wait_for_timeout(1500)
+    ok(len(writes(page)) == 3, 'tenta os 3, mesmo com um falhando')
+    ok(page.locator('.movement-batch-item').count() == 1, 'ficam na lista só os que não foram salvos (1)')
+    t = page.inner_text('#movement-batch')
+    ok('SN-ONU-2' in t and 'já possui uma pendência aberta' in t, 'o item que falhou mostra o motivo')
+    ok(page.is_visible('#movement') and page.evaluate("document.querySelector('#movement').classList.contains('active')"), 'continua na tela de Registrar para tentar de novo')
+    page.evaluate("() => { window.__writes.length = 0; window.__rpcFail = null; }")
+    page.click('#movement-submit'); page.wait_for_timeout(1500)
+    ok(len(writes(page)) == 1, 'tentar de novo envia só o que faltava (1 gravação)')
+
+    print(' não muda o resto')
+    page.evaluate("document.querySelector('#pro-nav [data-view=movement]').click()"); page.wait_for_timeout(800)
+    page.click('[data-movement-type=entrada]'); page.wait_for_timeout(200)
+    ok(not page.is_visible('#movement-batch'), 'em Entrada a lista não aparece')
+    page.click('[data-movement-type=saida]'); page.select_option('#movement-holder-type', 'veiculo'); page.wait_for_timeout(200)
+    ok(not page.is_visible('#movement-batch'), 'em saída para veículo a lista não aparece')
+    ok(not errors, f'sem erros de JavaScript {errors[:2]}')
+    finish()

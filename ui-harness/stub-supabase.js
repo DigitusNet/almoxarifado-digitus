@@ -53,7 +53,7 @@ export function createClient() {
       verifyOtp: async () => ({ data: { session }, error: null }),
     },
     from: table => new Query(table),
-    rpc: (name, args) => { record('rpc', name, args); return later({ data: null, error: null }); },
+    rpc: (name, args) => { record('rpc', name, args); const fail = window.__rpcFail && window.__rpcFail(name, args); return later({ data: null, error: fail ? { message: String(fail) } : null }); },
     functions: {
       invoke: async (name, opts = {}) => {
         if ((opts.method || 'POST') !== 'GET') record('function', name, opts.body);

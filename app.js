@@ -9,6 +9,7 @@ let state = { products: [], movements: [], users: [], usersLoadNote: '', collabo
 let movementSubmitting = false;
 let receiptSubmitting = false;
 let movementOperationId = null;
+let movementBatch = [];
 let receiptOperationId = null;
 let currentUser = null;
 let inventoryDetailsSessionId = null;
@@ -809,6 +810,18 @@ async function useScannedCode(rawCode) {
   }
 
   if (result.type === 'serial') {
+    if (scannerTarget === 'movement' && $('#movement-type').value !== 'uso_os') {
+      // Saída para técnico: cada leitura entra na lista e o leitor continua aberto para o próximo equipamento.
+      if (!movementBatch.length) await view('movement');
+      window.proSetMovementMode?.('register');
+      $('#movement-type').value = 'saida';
+      $('#movement-holder-type').value = 'tecnico';
+      updateMovementMode();
+      scannerMessage(addMovementBatchItem(result.item));
+      $('#scanner-manual-code').value = '';
+      $('#scanner-manual-code').focus();
+      return;
+    }
     stopCodeScanner();
     $('#code-scanner-dialog').close();
     if (scannerTarget === 'movement') {
@@ -3388,6 +3401,13 @@ $('#serial-import-file').onchange = readSerialSpreadsheet;
 $('#confirm-serial-import').onclick = confirmSerialImport;
 $('#scan-product-code').onclick = () => openCodeScanner('products');
 $('#scan-movement-code').onclick = () => openCodeScanner('movement');
+$('#movement-batch-list').onclick = event => {
+  const button = event.target.closest('[data-batch-remove]');
+  if (!button) return;
+  movementBatch = movementBatch.filter(item => item.id !== button.dataset.batchRemove);
+  renderMovementBatch();
+};
+$('#movement-batch-clear').onclick = () => { movementBatch = []; renderMovementBatch(); };
 $('#scanner-use-camera').onclick = startCameraCodeScanner;
 $('#add-receipt').onclick = openReceiptDialog;
 $('#import-xml').onclick = openXmlImportDialog;
@@ -3688,6 +3708,75 @@ function updateMovementRecipientPlaceholder() {
   const list = holderType === 'tecnico' ? 'collaborator-options' : holderType === 'veiculo' ? 'vehicle-options' : '';
   if (list) recipient.setAttribute('list', list); else recipient.removeAttribute('list');
 }
+// Saída em lote: vários equipamentos para o mesmo técnico, cada um gravado como uma saída (pendência) própria.
+const movementBatchActive = () => $('#movement-type').value === 'saida' && $('#movement-holder-type').value === 'tecnico';
+function movementBatchLabel(item) {
+  const parts = [item.mac_address && `MAC <b>${esc(item.mac_address)}</b>`, item.serial_number && `Serial <b>${esc(item.serial_number)}</b>`, item.asset_tag && `Pat. <b>${esc(item.asset_tag)}</b>`, item.tool_number && `Nº <b>${esc(item.tool_number)}</b>`].filter(Boolean);
+  return parts.join(' · ');
+}
+function addMovementBatchItem(item) {
+  if (movementBatch.some(entry => entry.id === item.id)) return 'Este equipamento já está na lista.';
+  if (item.status !== 'disponivel') return `Equipamento não disponível para saída (situação: ${String(item.status || 'desconhecida').replaceAll('_', ' ')}).`;
+  movementBatch.push({ id: item.id, product_id: item.product_id, mac_address: item.mac_address || '', serial_number: item.serial_number || '', asset_tag: item.asset_tag || '', tool_number: item.tool_number || '', error: '' });
+  renderMovementBatch();
+  return `Adicionado: ${product(item.product_id)?.name || 'equipamento'}. Leia o próximo equipamento ou feche esta janela.`;
+}
+function renderMovementBatch() {
+  const panel = $('#movement-batch');
+  if (!panel) return;
+  const active = movementBatchActive(), count = movementBatch.length, hasItems = active && count > 0;
+  panel.hidden = !active;
+  $('#movement').dataset.batch = active ? 'on' : 'off';
+  $('#movement').dataset.batchItems = hasItems ? 'on' : 'off';
+  $('#movement-batch-count').textContent = String(count);
+  $('#movement-batch-clear').hidden = !count;
+  $('#movement-batch-hint').hidden = count > 0;
+  $('#movement-batch-list').innerHTML = movementBatch.map(item => `<li class="movement-batch-item" data-batch-id="${esc(item.id)}"><div class="movement-batch-main"><strong>${esc(product(item.product_id)?.name || 'Equipamento')}</strong><span class="movement-batch-ids">${movementBatchLabel(item)}</span>${item.error ? `<em class="movement-batch-error">${esc(item.error)}</em>` : ''}</div><button type="button" class="movement-batch-remove" data-batch-remove="${esc(item.id)}" aria-label="Remover da lista">×</button></li>`).join('');
+  // Com itens na lista, produto e quantidade do formulário não são usados: não podem travar o envio.
+  $('#movement-product').required = !hasItems;
+  $('#movement-quantity').required = !hasItems;
+  const submit = $('#movement-submit');
+  if (submit && !submit.disabled) {
+    if (hasItems) submit.textContent = `Salvar saída (${count} ${count === 1 ? 'item' : 'itens'})`;
+    else if (/^Salvar saída \(/.test(submit.textContent)) submit.textContent = 'Salvar saída';
+  }
+}
+async function submitMovementBatch(event) {
+  const technician = $('#movement-person').value.trim();
+  if (!technician) return alert('Informe o técnico destinatário.');
+  if (state.technicianPendenciesLoadError) return alert('Não foi possível carregar as pendências dos técnicos. Tente novamente.');
+  let withdrawnAt = new Date($('#movement-withdrawn-at').value), dueAt = new Date($('#movement-due-at').value);
+  if (!Number.isFinite(withdrawnAt.getTime()) || !Number.isFinite(dueAt.getTime())) { withdrawnAt = new Date(); dueAt = new Date(withdrawnAt.getTime() + 24 * 60 * 60 * 1000); }
+  if (dueAt <= withdrawnAt) return alert('Informe um prazo limite posterior à retirada.');
+  const submitButton = event.submitter || $('#movement-submit');
+  movementSubmitting = true;
+  const originalButtonText = submitButton?.textContent;
+  if (submitButton) { submitButton.disabled = true; submitButton.textContent = 'Processando...'; }
+  let failed = 0;
+  try {
+    for (const item of [...movementBatch]) {
+      const { error } = await supabase.rpc('record_integrated_technician_movement', {
+        p_product_id: item.product_id, p_quantity: 1, p_technician: technician,
+        p_withdrawn_at: withdrawnAt.toISOString(), p_due_at: dueAt.toISOString(),
+        p_work_order: $('#movement-work-order').value.trim() || null, p_note: $('#movement-note').value || null,
+        p_units: [{ mac: item.mac_address, serial_number: item.serial_number, asset_tag: item.asset_tag, tool_number: item.tool_number }]
+      });
+      if (error) { item.error = error.message; failed += 1; } else item.saved = true;
+    }
+    movementBatch = movementBatch.filter(item => !item.saved);
+    if (!failed) {
+      movementOperationId = null;
+      event.target.reset(); $('#movement-quantity').value = 1; updateMovementMode();
+    }
+    await load();
+    if (!failed) view('dashboard');
+  } finally {
+    movementSubmitting = false;
+    if (submitButton) { submitButton.disabled = false; submitButton.textContent = originalButtonText; }
+    renderMovementBatch();
+  }
+  if (failed) alert(`${failed === 1 ? '1 equipamento não foi salvo' : `${failed} equipamentos não foram salvos`}. Eles continuam na lista com o motivo. Os demais já foram registrados.`);
+}
 function movementUnitValues() {
   return [...document.querySelectorAll('.movement-unit-row')].map(row => ({
     mac: row.querySelector('[data-unit-mac]')?.value.trim() || '',
@@ -3760,6 +3849,7 @@ function updateMovementMode() {
       : 'Escolha o destino para adaptar o responsável e os controles aplicáveis.';
   const serializedExit = technicianExit && product($('#movement-product').value)?.tracking_mode === 'serializado';
   const serializedOperation = serializedExit || serializedInstallation;
+  renderMovementBatch();
   quantityInput.step = serializedOperation ? '1' : '0.001';
   quantityInput.min = serializedOperation ? '1' : '0.001';
   if (serializedInstallation) quantityInput.value = 1;
@@ -3876,6 +3966,7 @@ $('#edit-product-form').onsubmit = async event => {
 $('#movement-form').onsubmit = async event => {
   event.preventDefault();
   if (movementSubmitting) return;
+  if (movementBatch.length && movementBatchActive()) return submitMovementBatch(event);
   const selectedProduct = product($('#movement-product').value), itemQuantity = Number($('#movement-quantity').value), operation = $('#movement-type').value, fieldUsage = operation === 'uso_os', type = fieldUsage ? 'saida' : operation, workOrder = $('#movement-work-order').value.trim();
   if (!selectedProduct) return alert('Selecione um produto.');
   if (fieldUsage && selectedProduct.tracking_mode !== 'serializado') return alert('A instalação no cliente é exclusiva para equipamentos identificados por patrimônio, MAC ou serial.');

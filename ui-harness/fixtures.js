@@ -8,8 +8,8 @@ const products = [
   ['Cabo de rede Cat5e 305m', 'CAB-001', 'Insumos', 'caixa', 12, 3, 280.0, 'quantidade'],
   ['Conector RJ45', 'CON-002', 'Insumos', 'unidade', 480, 100, 0.8, 'quantidade'],
   ['Alicate de crimpagem', 'FER-003', 'Ferramentas', 'unidade', 4, 1, 0, 'quantidade'],
-  ['Roteador Modelo A', 'ROT-004', 'Equipamentos', 'unidade', 2, 5, 0, 'serial'],
-  ['ONU Modelo B', 'ONU-005', 'Equipamentos', 'unidade', 30, 10, 0, 'serial'],
+  ['Roteador Modelo A', 'ROT-004', 'Equipamentos', 'unidade', 2, 5, 0, 'serializado'],
+  ['ONU Modelo B', 'ONU-005', 'Equipamentos', 'unidade', 30, 10, 0, 'serializado'],
   ['Caixa de emenda óptica', 'CXE-006', 'Equipamentos', 'unidade', 7, 0, 0, 'quantidade'],
   ['Camisa técnica M', 'UNI-007', 'Produtos', 'unidade', 8, 0, 0, 'quantidade'],
   ['Capacete', 'EPI-008', 'EPI', 'unidade', 3, 1, 55.0, 'quantidade'],
@@ -90,7 +90,13 @@ const technician_pending_items = Object.keys(pendingUnitData).map(n => ({
 const serial_items = [{
   id: id('s', 1), product_id: id('p', 12), serial_number: 'MF-0001', mac_address: null, asset_tag: '007999',
   status: 'disponivel', current_location_id: id('l', 1), current_technician: null, customer_name: null, created_at: ago(60), updated_at: ago(60),
-}, ...pendingUnits];
+}, ...[
+  [2, 5, '008101', 'SN-ONU-1', 'AA-11-22-33-44-01'], [3, 5, '008102', 'SN-ONU-2', 'AA-11-22-33-44-02'],
+  [4, 4, '009101', 'SN-ROT-1', 'BB-11-22-33-44-01'], [5, 4, '009102', 'SN-ROT-2', 'BB-11-22-33-44-02'],
+].map(([n, prod, asset, serial, mac]) => ({
+  id: id('s', n), product_id: id('p', prod), serial_number: serial, mac_address: mac, asset_tag: asset,
+  status: 'disponivel', current_location_id: id('l', 1), current_technician: null, customer_name: null, created_at: ago(20), updated_at: ago(20),
+})), ...pendingUnits];
 
 export const fixtures = {
   profiles, users, products, collaborators, vehicles, stock_locations, technician_pendencies, serial_items, technician_pending_items,

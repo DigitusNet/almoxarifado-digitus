@@ -187,3 +187,27 @@
 #movement #movement-form #scan-movement-code{order:-3;width:100%;align-self:stretch;height:46px}
 #movement #movement-form .movement-product-search-label{order:-2}
 #movement .movement-cols{margin-bottom:8px}
+
+/* Saída em lote: lista "Itens desta saída" ao lado do cartão (só em saída para técnico) */
+#movement[data-mode="register"][data-batch="on"] .movement-layout{display:grid;grid-template-columns:500px minmax(340px,1fr);gap:22px;align-items:start;max-width:1060px;margin:0 auto}
+#movement[data-mode="register"][data-batch="on"] .form-panel{margin:0}
+#movement .batch-panel{position:sticky;top:82px;padding:0;border:1px solid #d5e3e9;border-radius:10px;background:#fff;box-shadow:0 8px 22px #173f5b12;overflow:hidden}
+#movement .batch-panel[hidden],#movement[data-mode="history"] .batch-panel{display:none}
+#movement .movement-batch-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 18px;border-bottom:1px solid #e0e9ee}
+#movement .movement-batch-head h3{display:flex;align-items:center;gap:9px;margin:0;color:var(--movement-navy);font:700 16px/1.3 'DM Sans',sans-serif}
+#movement .movement-batch-count{display:inline-grid;place-items:center;min-width:24px;height:24px;padding:0 7px;border-radius:12px;background:#fcebeb;color:#a32d2d;font-size:13px;font-weight:700}
+#movement .movement-batch-head .link-button{border:0;background:none;color:#5b7384;font-size:13px;cursor:pointer;text-decoration:underline}
+#movement .movement-batch-hint{margin:0;padding:22px 18px;font-size:13.5px;line-height:1.5}
+#movement .movement-batch-list{display:grid;gap:0;margin:0;padding:0;list-style:none;max-height:calc(100vh - 290px);overflow:auto}
+#movement .movement-batch-item{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:12px 18px;border-bottom:1px solid #eef3f6}
+#movement .movement-batch-item:last-child{border-bottom:0}
+#movement .movement-batch-main{display:grid;gap:3px;min-width:0}
+#movement .movement-batch-main strong{color:var(--movement-navy);font-size:14px}
+#movement .movement-batch-ids{color:#5b7384;font-size:12.5px;line-height:1.5;overflow-wrap:anywhere}
+#movement .movement-batch-ids b{color:#173f5b;font-weight:600}
+#movement .movement-batch-error{color:#a32d2d;font-size:12.5px;font-style:normal;font-weight:600}
+#movement .movement-batch-remove{flex:none;width:28px;height:28px;border:1px solid #d5e3e9;border-radius:6px;background:#fff;color:#5b7384;font-size:18px;line-height:1;cursor:pointer}
+#movement .movement-batch-remove:hover{border-color:#e24b4a;background:#fcebeb;color:#a32d2d}
+/* Com itens na lista, a escolha manual de produto/unidades some: a lista é a fonte da saída */
+#movement[data-batch-items="on"] #movement-serial-units,#movement[data-batch-items="on"] #movement-equipment-section>label,#movement[data-batch-items="on"] #movement-equipment-section .movement-product-field>label,#movement[data-batch-items="on"] #movement-equipment-section #movement-product-preview{display:none}
+@media(max-width:1100px){#movement[data-mode="register"][data-batch="on"] .movement-layout{grid-template-columns:1fr;max-width:500px}#movement .batch-panel{position:static}}
