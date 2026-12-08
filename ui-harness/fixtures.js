@@ -101,7 +101,14 @@ const serial_items = [{
   status: 'instalado_cliente', current_location_id: null, current_technician: null, customer_name: 'Cliente Teste Silva', created_at: ago(40), updated_at: ago(10),
 }, ...pendingUnits];
 
+const clientLoans = [
+  { id: id('c', 1), serial_item_id: id('s', 6), customer_name: 'Cliente Teste Silva', customer_reference: 'CLI-0101', city: 'Teixeira', location_original: 'Cliente Teste Silva', installed_at: ago(40), issued_at: ago(40), returned_at: null, record_status: 'ativo', match_status: 'associado', equipment_name_original: 'ONU Modelo B', model_original: 'ONU-B', brand_original: 'Marca X', mac_original: 'CC-11-22-33-44-01', serial_original: 'SN-INST-1', asset_tag_original: '008201' },
+  { id: id('c', 2), serial_item_id: null, customer_name: 'Maria Souza', customer_reference: null, city: 'Patos', location_original: 'Maria Souza', installed_at: ago(90), issued_at: ago(90), returned_at: null, record_status: 'pendente_analise', match_status: 'ambiguo', equipment_name_original: 'Roteador Modelo A', model_original: 'RT-A', brand_original: null, mac_original: 'DD-11-22-33-44-09', serial_original: null, asset_tag_original: null },
+  { id: id('c', 3), serial_item_id: null, customer_name: 'João Pereira', customer_reference: 'CLI-0222', city: 'Teixeira', location_original: 'João Pereira', installed_at: ago(200), issued_at: ago(200), returned_at: ago(30), record_status: 'encerrado', match_status: 'associado', equipment_name_original: 'ONU Modelo B', model_original: 'ONU-B', brand_original: null, mac_original: 'EE-11-22-33-44-02', serial_original: 'SN-OLD-2', asset_tag_original: '007777' },
+];
+
 export const fixtures = {
+  client_loans: clientLoans,
   profiles, users, products, collaborators, vehicles, stock_locations, technician_pendencies, serial_items, technician_pending_items,
   tool_loans: [...openLoanFixtures, ...tool_loans],
   serial_movements: [

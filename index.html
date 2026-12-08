@@ -20,6 +20,7 @@
     <link rel="stylesheet" href="serial-catalog.css" />
     <link rel="stylesheet" href="list-detail.css" />
     <link rel="stylesheet" href="products-view.css" />
+    <link rel="stylesheet" href="client-loans-view.css" />
     <link rel="stylesheet" href="ui-standard.css" />
     <link rel="stylesheet" href="pro-ui.css" />
   </head>
@@ -195,13 +196,12 @@
             <article class="client-loan-metric accent" data-client-loan-card-filter="ativo"><span>Em comodato</span><strong id="client-loan-active-count">0</strong><small>Equipamentos com clientes</small></article>
             <article class="client-loan-metric" data-client-loan-card-filter="encerrado"><span>Devolvidos</span><strong id="client-loan-returned-count">0</strong><small>Registros concluídos</small></article>
           </section>
-          <section class="panel table-panel client-loans-panel">
-            <div class="section-panel-heading client-loans-table-heading">
-              <div><h2>Comodatos <span id="open-client-loan-count" class="badge low">0</span></h2><p class="muted">Consulte instalações atuais, registros importados pendentes e histórico encerrado.</p></div>
-              <div class="client-loans-tabs" role="tablist"><button data-client-loan-tab="ativo" type="button">Em comodato</button><button data-client-loan-tab="pendente_analise" type="button">Pendentes</button><button data-client-loan-tab="encerrado" type="button">Devolvidos</button><button class="active" data-client-loan-tab="" type="button">Todos</button></div><div class="client-loans-filters"><label class="client-loans-list-search"><span class="sr-only">Buscar comodatos</span><input id="client-loan-list-search" type="search" autocomplete="off" placeholder="Cliente, patrimônio, MAC, serial, equipamento, modelo ou cidade..." /></label><select id="client-loan-status-filter" aria-label="Filtrar comodatos por status"><option value="">Todos os status</option><option value="ativo">Instalado no cliente</option><option value="pendente_analise">Pendente de análise</option><option value="encerrado">Encerrado</option></select><select id="client-loan-location-filter" aria-label="Filtrar por localização"><option value="">Todas as localizações</option></select><select id="client-loan-product-filter" aria-label="Filtrar por equipamento"><option value="">Todos os equipamentos</option></select><button class="text-button" id="client-loan-clear-filters" type="button" hidden>Limpar filtros</button></div>
-            </div>
-            <div class="table-wrap"><table><thead><tr><th>Equipamento</th><th>Identificação</th><th>Cliente / localização</th><th>Instalação</th><th>Status</th><th>Ações</th></tr></thead><tbody id="client-loans-table"></tbody></table></div><footer class="client-loan-pagination"><span id="client-loan-pagination-summary">0–0 de 0 registros</span><div><button class="secondary-button" id="client-loan-prev" type="button">Anterior</button><b id="client-loan-page-label">Página 1 de 1</b><button class="secondary-button" id="client-loan-next" type="button">Próxima</button></div></footer>
-          </section>
+          <span id="open-client-loan-count" hidden>0</span>
+          <div class="ui-chips client-loans-tabs" role="tablist" aria-label="Filtrar comodatos por situação"><button class="ui-chip" data-client-loan-tab="ativo" data-tone="ativo" type="button">Em comodato <b data-cl-count="active">0</b></button><button class="ui-chip" data-client-loan-tab="pendente_analise" data-tone="pendente" type="button">Pendentes <b data-cl-count="pending">0</b></button><button class="ui-chip" data-client-loan-tab="encerrado" data-tone="encerrado" type="button">Devolvidos <b data-cl-count="returned">0</b></button><button class="ui-chip active" data-client-loan-tab="" type="button">Todos</button></div>
+          <div class="client-loans-filters"><label class="client-loans-list-search"><span class="sr-only">Buscar comodatos</span><input id="client-loan-list-search" type="search" autocomplete="off" placeholder="Cliente, patrimônio, MAC, serial, equipamento, modelo ou cidade..." /></label><select id="client-loan-status-filter" aria-label="Filtrar comodatos por status"><option value="">Todos os status</option><option value="ativo">Instalado no cliente</option><option value="pendente_analise">Pendente de análise</option><option value="encerrado">Encerrado</option></select><select id="client-loan-location-filter" aria-label="Filtrar por localização"><option value="">Todas as localizações</option></select><select id="client-loan-product-filter" aria-label="Filtrar por equipamento"><option value="">Todos os equipamentos</option></select><button class="text-button" id="client-loan-clear-filters" type="button" hidden>Limpar filtros</button></div>
+          <div class="ui-layout"><section class="panel table-panel client-loans-panel ui-list-panel">
+            <div class="table-wrap"><table><thead><tr><th>Equipamento</th><th>Cliente</th><th>Status</th></tr></thead><tbody id="client-loans-table"></tbody></table></div><footer class="client-loan-pagination"><span id="client-loan-pagination-summary">0–0 de 0 registros</span><div><button class="secondary-button" id="client-loan-prev" type="button">Anterior</button><b id="client-loan-page-label">Página 1 de 1</b><button class="secondary-button" id="client-loan-next" type="button">Próxima</button></div></footer>
+          </section><aside class="panel ui-detail" id="client-loan-detail" aria-live="polite"></aside></div>
         </section>
 
 
