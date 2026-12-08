@@ -96,10 +96,18 @@ const serial_items = [{
 ].map(([n, prod, asset, serial, mac]) => ({
   id: id('s', n), product_id: id('p', prod), serial_number: serial, mac_address: mac, asset_tag: asset,
   status: 'disponivel', current_location_id: id('l', 1), current_technician: null, customer_name: null, created_at: ago(20), updated_at: ago(20),
-})), ...pendingUnits];
+})), {
+  id: id('s', 6), product_id: id('p', 5), serial_number: 'SN-INST-1', mac_address: 'CC-11-22-33-44-01', asset_tag: '008201',
+  status: 'instalado_cliente', current_location_id: null, current_technician: null, customer_name: 'Cliente Teste Silva', created_at: ago(40), updated_at: ago(10),
+}, ...pendingUnits];
 
 export const fixtures = {
   profiles, users, products, collaborators, vehicles, stock_locations, technician_pendencies, serial_items, technician_pending_items,
   tool_loans: [...openLoanFixtures, ...tool_loans],
+  serial_movements: [
+    { id: id('sm', 1), serial_item_id: id('s', 1), action: 'entrada', previous_status: null, new_status: 'disponivel', recipient: null, created_at: ago(50) },
+    { id: id('sm', 2), serial_item_id: id('s', 1), action: 'transferencia', previous_status: 'disponivel', new_status: 'com_colaborador', recipient: 'Técnico Um', created_at: ago(20) },
+    { id: id('sm', 3), serial_item_id: id('s', 1), action: 'transferencia', previous_status: 'com_colaborador', new_status: 'disponivel', recipient: null, created_at: ago(5) },
+  ],
   movements: [{ id: id('m', 1), movement_type: 'saida', field_usage: false, product_id: id('p', 4), quantity: 1, created_at: ago(40) }, ...extraMovements],
 };

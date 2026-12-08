@@ -265,6 +265,11 @@
   function sweep() {
     queued = false;
     document.querySelectorAll(ACTIONS).forEach(wrap);
+    // Menu sem nenhuma ação disponível para este usuário não deve aparecer (senão abre vazio).
+    document.querySelectorAll('.pro-row-menu').forEach(menu => {
+      const items = [...menu.querySelectorAll('.pro-row-menu-list > button')];
+      menu.hidden = !items.some(item => !item.hidden);
+    });
   }
   function schedule() {
     if (queued) return;
