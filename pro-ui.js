@@ -284,3 +284,103 @@
   new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
   schedule();
 })();
+
+// Movimentações: em "Instalação no cliente" o campo Cliente fica dentro de "Mais detalhes", então abrimos sozinho.
+(() => {
+  const more = document.getElementById('movement-more');
+  const type = document.getElementById('movement-type');
+  if (!more || !type) return;
+  type.addEventListener('change', () => { if (type.value === 'uso_os') more.open = true; });
+})();
+
+// Movimentações: duas telas (Registrar | Histórico) e filtros enxutos do histórico. Só apresentação.
+(() => {
+  const section = document.getElementById('movement');
+  if (!section) return;
+  const buttons = [...section.querySelectorAll('[data-movement-mode]')];
+  const setMode = mode => {
+    section.dataset.mode = mode;
+    buttons.forEach(button => {
+      const on = button.dataset.movementMode === mode;
+      button.setAttribute('aria-selected', String(on));
+      button.classList.toggle('active', on);
+    });
+  };
+  buttons.forEach(button => button.addEventListener('click', () => setMode(button.dataset.movementMode)));
+  window.proSetMovementMode = setMode;
+  document.addEventListener('click', event => { if (event.target.closest('#dashboard-exits-card')) setMode('history'); });
+  setMode('register');
+
+  const tools = section.querySelector('.history-tools');
+  const filters = section.querySelector('.history-filters');
+  const typeSelect = document.getElementById('history-type');
+  const from = document.getElementById('history-from'), to = document.getElementById('history-to');
+  if (!tools || !filters || !typeSelect || !from || !to) return;
+
+  ['history-holder', 'history-from', 'history-to', 'history-order'].forEach(id => document.getElementById(id)?.closest('label')?.classList.add('history-extra'));
+  tools.querySelector('.history-period-shortcuts')?.classList.add('history-extra');
+
+  const periodLabel = document.createElement('label');
+  periodLabel.className = 'history-period-select';
+  periodLabel.innerHTML = 'Período <select id="history-period-quick"><option value="">Qualquer período</option><option value="today">Hoje</option><option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option><option value="month">Este mês</option><option value="custom" hidden>Datas escolhidas</option></select>';
+  typeSelect.closest('label').after(periodLabel);
+  const period = periodLabel.querySelector('select');
+
+  const more = document.createElement('button');
+  more.type = 'button'; more.id = 'history-more-toggle'; more.className = 'text-button history-more-toggle';
+  periodLabel.after(more);
+  const holder = document.getElementById('history-holder'), order = document.getElementById('history-order');
+  const paintMore = () => {
+    const active = (holder?.value ? 1 : 0) + (order && order.value && order.value !== 'newest' ? 1 : 0);
+    const open = tools.classList.contains('filters-open');
+    more.textContent = (open ? 'Menos filtros' : 'Mais filtros') + (active && !open ? ` (${active})` : '');
+    more.setAttribute('aria-expanded', String(open));
+  };
+  more.addEventListener('click', () => { tools.classList.toggle('filters-open'); paintMore(); });
+
+  const key = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  const presetOf = () => {
+    if (!from.value && !to.value) return '';
+    const today = new Date(), start = new Date(today);
+    const expected = { today: key(today), 7: (start.setDate(today.getDate() - 6), key(start)) };
+    const s30 = new Date(today); s30.setDate(today.getDate() - 29); expected[30] = key(s30);
+    const m = new Date(today); m.setDate(1); expected.month = key(m);
+    return Object.keys(expected).find(name => from.value === expected[name] && to.value === key(today)) || 'custom';
+  };
+  const sync = () => { period.value = presetOf(); paintMore(); };
+  period.addEventListener('change', () => {
+    if (period.value === '') { from.value = ''; to.value = ''; from.dispatchEvent(new Event('change')); }
+    else if (period.value !== 'custom') tools.querySelector(`[data-history-period="${period.value}"]`)?.click();
+  });
+  tools.addEventListener('input', () => setTimeout(sync, 0));
+  tools.addEventListener('change', () => setTimeout(sync, 0));
+  tools.addEventListener('click', () => setTimeout(sync, 0));
+  sync();
+})();
+
+// Movimentações > Registrar: botões de tipo (Saída / Entrada / Instalação) ligados à lista de Tipo, que continua existindo.
+(() => {
+  const select = document.getElementById('movement-type');
+  const submit = document.getElementById('movement-submit');
+  const buttons = [...document.querySelectorAll('[data-movement-type]')];
+  if (!select || !buttons.length) return;
+  const labels = { saida: 'Salvar saída', entrada: 'Salvar entrada', uso_os: 'Confirmar instalação' };
+  let shown = null;
+  const paint = () => {
+    if (select.value === shown) return;
+    shown = select.value;
+    buttons.forEach(button => button.classList.toggle('active', button.dataset.movementType === shown));
+    if (submit && labels[shown] && !submit.disabled) submit.textContent = labels[shown];
+    if (submit) submit.dataset.kind = shown;
+  };
+  buttons.forEach(button => button.addEventListener('click', () => {
+    if (select.value !== button.dataset.movementType) {
+      select.value = button.dataset.movementType;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    paint();
+  }));
+  select.addEventListener('change', paint);
+  setInterval(paint, 300);
+  paint();
+})();
