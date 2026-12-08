@@ -812,7 +812,7 @@ async function useScannedCode(rawCode) {
     stopCodeScanner();
     $('#code-scanner-dialog').close();
     if (scannerTarget === 'movement') {
-      await view('movement');
+      await view('movement'); window.proSetMovementMode?.('register');
       const registeringUsage = $('#movement-type').value === 'uso_os';
       $('#movement-type').value = registeringUsage ? 'uso_os' : 'saida';
       $('#movement-holder-type').value = 'tecnico';
@@ -848,7 +848,7 @@ async function useScannedCode(rawCode) {
   stopCodeScanner();
   $('#code-scanner-dialog').close();
   if (scannerTarget === 'movement') {
-    await view('movement');
+    await view('movement'); window.proSetMovementMode?.('register');
     renderMovementProductOptions(result.item.id);
     updateMovementMode();
     $('#movement-quantity').focus();
@@ -1897,7 +1897,7 @@ async function openReceiptDetails(id, options = {}) {
 
 function openReceiptInHistory(id) {
   $('#receipt-details-dialog').close();
-  view('movement');
+  view('movement'); window.proSetMovementMode?.('history');
   $('#history-search').value = String(id).slice(0, 8);
   $('#history-type').value = 'recebimento';
   $('#history-holder').value = '';
@@ -3302,7 +3302,7 @@ function openNewProductDialog(epiMode = false) {
 async function openEpiDelivery(id) {
   const item = product(id);
   if (!item || !isEpiProduct(item)) return;
-  await view('movement');
+  await view('movement'); window.proSetMovementMode?.('register');
   renderMovement();
   $('#movement-type').value = 'saida';
   $('#movement-holder-type').value = 'tecnico';

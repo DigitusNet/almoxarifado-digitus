@@ -112,3 +112,51 @@
 #movement .movement-history-table th:nth-child(6){width:128px}
 #movement .history-filters{grid-template-columns:minmax(180px,2.2fr) repeat(4,minmax(92px,1fr)) minmax(118px,1.1fr) auto}
 #movement #movement-installation-fields[hidden]{display:none}
+
+/* ===== Duas telas: Registrar | Histórico ===== */
+#movement .movement-switch{display:inline-flex;gap:2px;margin:0 0 14px;padding:3px;border-radius:10px;background:#e4ecf1}
+#movement .movement-switch button{padding:7px 22px;border:0;border-radius:8px;background:transparent;color:#5b7488;font:600 13px 'DM Sans',sans-serif;cursor:pointer}
+#movement .movement-switch button.active{background:#fff;color:#173f5b;box-shadow:0 1px 3px #173f5b22}
+#movement[data-mode="register"] .history-panel,#movement[data-mode="history"] .form-panel{display:none}
+#movement .movement-layout{display:block}
+#movement[data-mode="register"] .form-panel{position:static;max-width:1000px}
+#movement[data-mode="register"] .form-panel>h2{display:none}
+#movement[data-mode="register"] #movement-form{display:block;padding:22px 24px}
+#movement .movement-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:36px;align-items:start}
+#movement .movement-col{display:grid;gap:16px;min-width:0}
+#movement-form>#movement-serial-units,#movement-form>#movement-deadline-section{margin-top:14px}
+#movement-form>button[type=submit]{display:block;margin:18px 0 0 auto;width:auto;min-width:260px}
+#movement .movement-more{border-top:0;padding-top:0}
+#movement[data-mode="register"] .movement-form-section{border-bottom:0;padding-bottom:0}
+#movement[data-mode="register"] #movement-recipient-section{grid-template-columns:minmax(110px,.7fr) minmax(0,1.5fr)}
+
+/* histórico em tela cheia */
+#movement[data-mode="history"] .history-panel{max-width:none}
+#movement .history-heading{justify-content:flex-end;padding:12px 20px 0;border:0;background:none}
+#movement .history-heading>div{display:none}
+#movement .history-metrics{border-top:0}
+#movement .history-metrics article::before{content:'';width:8px;height:8px;border-radius:50%;background:#888780;flex:none;align-self:center}
+#movement .history-metrics .history-metric-entry::before{background:#639922}
+#movement .history-metrics .history-metric-exit::before{background:#E24B4A}
+#movement .history-metrics .history-metric-technician::before{background:#378ADD}
+#movement .history-metrics .history-metric-installation::before{background:#7F77DD}
+#movement .history-filters{grid-template-columns:minmax(220px,2.4fr) minmax(140px,1fr) minmax(150px,1fr) auto auto}
+#movement .history-filters .text-button{align-self:end;padding:8px 6px}
+#movement .history-tools:not(.filters-open) .history-extra{display:none}
+#movement .history-tools.filters-open .history-filters{grid-template-columns:repeat(5,minmax(120px,1fr))}
+#movement .history-tools.filters-open .history-filters .history-search-field{grid-column:span 2}
+#movement .history-period-select{display:grid;gap:4px;color:#617b8d;font-size:10px;font-weight:800}
+#movement .history-period-select select{height:34px;padding:7px 8px;border-color:#cfdee6;background:#fff}
+
+/* status: uma cor para cada, com pontinho */
+#movement .movement-type{gap:6px;max-width:none;padding:3px 10px;border-radius:999px;background:#F1EFE8;color:#444441;font-size:11px;font-weight:700}
+#movement .movement-type i{display:none}
+#movement .movement-type::before{content:'';width:7px;height:7px;border-radius:50%;background:#888780;flex:none}
+#movement .movement-type.entry{background:#EAF3DE;color:#27500A}#movement .movement-type.entry::before{background:#639922}
+#movement .movement-type.receipt{background:#E1F5EE;color:#085041}#movement .movement-type.receipt::before{background:#1D9E75}
+#movement .movement-type.exit{background:#FCEBEB;color:#791F1F}#movement .movement-type.exit::before{background:#E24B4A}
+#movement .movement-type.technician{background:#E6F1FB;color:#0C447C}#movement .movement-type.technician::before{background:#378ADD}
+#movement .movement-type.installation{background:#EEEDFE;color:#3C3489}#movement .movement-type.installation::before{background:#7F77DD}
+#movement .movement-type.return{background:#FAEEDA;color:#633806}#movement .movement-type.return::before{background:#BA7517}
+#movement .movement-type.admin{background:#F1EFE8;color:#444441}#movement .movement-type.admin::before{background:#888780}
+#movement .movement-history-table-wrap{max-height:calc(100vh - 372px);min-height:260px}
