@@ -2486,14 +2486,9 @@ function renderLoans() {
   document.querySelectorAll('[data-loan-count]').forEach(node => { node.textContent = chipCounts[node.dataset.loanCount] ?? 0; });
   document.querySelectorAll('[data-loan-chip]').forEach(chip => chip.classList.toggle('active', chip.dataset.loanChip === statusFilter));
 
-  const loanableItems = state.serialItems.filter(item => item.status === 'disponivel' && isLoanEquipment(item));
-  loanItem.innerHTML = loanableItems.map(item => {
-    const itemProduct = product(item.product_id);
-    return `<option value="${item.id}">${esc(itemProduct?.name || 'Item')} · Patrimônio: ${esc(item.asset_tag || 'não informado')}</option>`;
-  }).join('');
+  renderLoanItemOptions();
   $('#loan-collaborator').innerHTML = '<option value="">Selecione</option>' + state.collaborators.filter(item => item.active).map(item => `<option value="${item.id}">${esc(item.name)}</option>`).join('');
   renderLoanDetail();
-  updateLoanItemDetails();
 }
 
 function renderLoanDetail() {
@@ -2914,13 +2909,39 @@ async function importClientLoanExcelRows() {
   }
 }
 
+function renderLoanItemOptions() {
+  const loanItem = $('#loan-item');
+  if (!loanItem) return;
+  const term = ($('#loan-item-search')?.value || '').trim().toLocaleLowerCase('pt-BR'), previous = loanItem.value;
+  const matches = item => {
+    if (!term) return true;
+    const itemProduct = product(item.product_id);
+    return [itemProduct?.name, itemProduct?.brand, itemProduct?.model, item.asset_tag, item.serial_number].filter(Boolean).join(' ').toLocaleLowerCase('pt-BR').includes(term);
+  };
+  const loanableItems = state.serialItems.filter(item => item.status === 'disponivel' && isLoanEquipment(item) && matches(item));
+  loanItem.innerHTML = loanableItems.map(item => {
+    const itemProduct = product(item.product_id);
+    return `<option value="${item.id}">${esc(itemProduct?.name || 'Item')} · Patrimônio: ${esc(item.asset_tag || 'não informado')}</option>`;
+  }).join('');
+  if (loanableItems.some(item => item.id === previous)) loanItem.value = previous;
+  updateLoanItemDetails();
+}
+
 function updateLoanItemDetails() {
   const item = state.serialItems.find(entry => entry.id === $('#loan-item')?.value), itemProduct = item && product(item.product_id);
   const details = $('#loan-item-details');
   if (!details) return;
-  details.innerHTML = item
-    ? `<b>${esc(itemProduct?.name || 'Equipamento')}</b><span>Patrimônio: ${esc(item.asset_tag || 'Não informado')} · Serial: ${esc(item.serial_number || '—')}</span>`
-    : '<span>Nenhum equipamento patrimonial disponível.</span>';
+  if (!item) {
+    details.innerHTML = `<span>${$('#loan-item-search')?.value.trim() ? 'Nenhum equipamento encontrado para essa busca.' : 'Nenhum equipamento patrimonial disponível.'}</span>`;
+    return;
+  }
+  const place = state.locations.find(entry => entry.id === item.current_location_id)?.name || '—';
+  const model = [itemProduct?.brand, itemProduct?.model].filter(Boolean).join(' · ');
+  details.innerHTML = `<b>${esc(itemProduct?.name || 'Equipamento')}</b>${model ? `<span>${esc(model)}</span>` : ''}<span>Patrimônio: ${esc(item.asset_tag || 'Não informado')} · Serial: ${esc(item.serial_number || '—')}</span><span>Onde está: ${esc(place)}</span>`;
+}
+
+function setLoanDueButton(hours) {
+  document.querySelectorAll('[data-loan-due-hours]').forEach(button => button.classList.toggle('active', hours !== null && Number(button.dataset.loanDueHours) === hours));
 }
 
 function localDateTimeInputValue(value = new Date()) {
@@ -3560,6 +3581,7 @@ $('#add-loan').onclick = () => {
   $('#loan-issued-at').value = localDateTimeInputValue(now);
   $('#loan-issued-at').readOnly = currentUser?.role !== 'admin';
   $('#loan-due').value = localDateTimeInputValue(defaultDue);
+  setLoanDueButton(24);
   updateLoanItemDetails();
   $('#loan-dialog').showModal();
 };
@@ -3788,6 +3810,24 @@ $('#loan-page-size').onchange = () => { loanPager.page = 1; renderLoans(); };
 $('#loan-prev-page').onclick = () => { if (loanPager.page > 1) { loanPager.page--; renderLoans(); } };
 $('#loan-next-page').onclick = () => { loanPager.page++; renderLoans(); };
 $('#loan-item').onchange = updateLoanItemDetails;
+$('#loan-item-search').oninput = renderLoanItemOptions;
+$('#loan-item-search').onkeydown = event => {
+  if (event.key !== 'Enter') return;
+  event.preventDefault();
+  ($('#loan-item').options.length === 1 ? $('#loan-collaborator') : $('#loan-item')).focus();
+};
+$('#loan-due').addEventListener('input', () => setLoanDueButton(null));
+document.querySelectorAll('[data-loan-due-hours]').forEach(button => button.onclick = () => {
+  const hours = Number(button.dataset.loanDueHours), parsed = new Date($('#loan-issued-at').value), start = Number.isFinite(parsed.getTime()) ? parsed : new Date();
+  let due = new Date(start.getTime() + hours * 3600000);
+  if (hours === 0) {
+    due = new Date(start); due.setHours(18, 0, 0, 0);
+    if (due <= start) { due = new Date(start); due.setHours(23, 59, 0, 0); }
+    if (due <= start) due = new Date(start.getTime() + 30 * 60000);
+  }
+  $('#loan-due').value = localDateTimeInputValue(due);
+  setLoanDueButton(hours);
+});
 $('#client-loan-search').oninput = renderClientLoans;
 const clientLoanListSearch = $('#client-loan-list-search');
 if (clientLoanListSearch) clientLoanListSearch.oninput = () => { clearTimeout(clientLoanSearchTimer); clientLoanSearchTimer = setTimeout(() => loadClientLoansPage({ resetPage:true }), 400); };

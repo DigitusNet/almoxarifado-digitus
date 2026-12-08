@@ -9,3 +9,15 @@
 #loans .loan-history-panel>.table-wrap{max-height:calc(100vh - 470px);min-height:240px;overflow:auto}
 #loans .loan-history-panel td small{display:block;color:#6b8394}
 #loans .ui-detail-actions .primary{padding:9px 16px}
+
+/* Registrar empréstimo: largura suficiente para os dois campos de data lado a lado, sem rolagem lateral */
+dialog#loan-dialog{width:min(600px,calc(100vw - 32px));max-width:calc(100vw - 32px);overflow-x:hidden}
+#loan-dialog .dialog-card>*{min-width:0}
+#loan-dialog input,#loan-dialog select,#loan-dialog textarea{min-width:0;max-width:100%}
+#loan-dialog .split{grid-template-columns:1fr 1fr}
+#loan-dialog .transfer-item span{overflow-wrap:anywhere}
+.loan-due-quick{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:-4px}
+.loan-due-quick span{margin-right:2px;color:#6b8394;font-size:12px}
+.loan-due-quick button{padding:5px 12px;border:1px solid #cfe0ea;border-radius:999px;background:#f4f9fc;color:#29668a;font:600 12px inherit;cursor:pointer}
+.loan-due-quick button:hover{background:#e6f1f8}
+.loan-due-quick button.active{border-color:#29668a;background:#29668a;color:#fff}
