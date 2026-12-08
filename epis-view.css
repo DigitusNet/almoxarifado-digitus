@@ -1,0 +1,17 @@
+/* EPIs: só o que é específico da aba (o padrão de chips/lista/painel está em list-detail.css) */
+#epis #epi-status-filter{display:none}
+#epis .ui-chips{margin:12px 0 10px}
+#epis .ui-chip[data-tone="ca"]{--chip-bg:#fdf0d5;--chip-fg:#9a5b00}
+#epis .ui-chip[data-tone="expired"]{--chip-bg:#fcebeb;--chip-fg:#a32d2d}
+#epis .ui-chip[data-tone="stock"]{--chip-bg:#e0eefb;--chip-fg:#1a5a96}
+#epis .epis-panel .table-wrap{max-height:calc(100vh - 430px);min-height:240px;overflow:auto}
+#epis .epis-panel td small{display:block;color:#6b8394}
+#epis .epi-stock.is-low{color:#9a5b00}
+#epis .epi-stock.is-out{color:#a32d2d}
+#epis .ca-pill{display:inline-block;padding:3px 10px;border-radius:12px;font-size:12px;font-weight:600;background:#e3f4e8;color:#1b6b35}
+#epis .ca-pill.warning{background:#fdf0d5;color:#9a5b00}
+#epis .ca-pill.expired{background:#fcebeb;color:#a32d2d}
+#epis .ca-pill.none{background:#eceff2;color:#4c6272}
+#epis .ui-detail-sub{margin:16px 0 4px;color:#6b8394;font-size:12px;font-weight:700}
+#epis .ui-detail-actions .primary{padding:9px 16px}
+#epis .epi-deliveries-panel{margin-top:18px}

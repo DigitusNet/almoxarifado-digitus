@@ -11,7 +11,7 @@ let receiptSubmitting = false;
 let movementOperationId = null;
 let movementBatch = [];
 let serialSelectedId = null, serialDetailToken = 0;
-let productSelectedId = null, clientLoanSelectedId = null, loanSelectedId = null;
+let productSelectedId = null, clientLoanSelectedId = null, loanSelectedId = null, epiSelectedId = null;
 let receiptOperationId = null;
 let currentUser = null;
 let inventoryDetailsSessionId = null;
@@ -1493,17 +1493,24 @@ function renderProductDetail() {
   box.querySelectorAll('[data-delete-product]').forEach(button => button.onclick = () => deleteProduct(button.dataset.deleteProduct));
 }
 
+function epiCaCell(item) {
+  if (!item.requires_ca) return '<span class="ca-pill none">Não se aplica</span>';
+  const alert = caAlert(item);
+  if (alert) return `<span class="ca-pill ${alert.type}">${esc(alert.label)}</span>`;
+  if (!item.ca_expiry_date) return '<span class="ca-pill none">Validade não informada</span>';
+  return `<span class="ca-pill">Em dia</span><small>até ${new Date(`${item.ca_expiry_date}T00:00:00`).toLocaleDateString('pt-BR')}</small>`;
+}
+const epiFilterMatch = (item, filter) => !filter || filter === 'ca' && Boolean(caAlert(item)) || filter === 'expired' && caExpired(item) || filter === 'stock' && (Number(item.stock) === 0 || low(item));
+
 function renderEpis() {
   if (!lazyReads.has('movements')) return;
   const table = $('#epis-table');
   if (!table) return;
   const filter = $('#epi-status-filter').value;
-  const canManage = ['admin', 'operador'].includes(currentUser?.role);
-  const canDelete = currentUser?.role === 'admin';
   const epis = activeProducts().filter(isEpiProduct);
   const caAttention = epis.filter(item => Boolean(caAlert(item)));
   const expired = epis.filter(caExpired);
-  const filtered = epis.filter(item => !filter || filter === 'ca' && Boolean(caAlert(item)) || filter === 'expired' && caExpired(item));
+  const filtered = epis.filter(item => epiFilterMatch(item, filter));
   const deliveries = state.movements
     .filter(item => item.type === 'saida' && !item.fieldUsage && isEpiProduct(product(item.productId)))
     .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
@@ -1513,17 +1520,46 @@ function renderEpis() {
   $('#epi-stock-count').textContent = quantity(epis.reduce((total, item) => total + Number(item.stock || 0), 0));
   $('#epi-ca-attention-count').textContent = caAttention.length;
   $('#epi-ca-expired-count').textContent = expired.length;
+  const chips = [['', 'Todos', ''], ['ca', 'CA em atenção', 'ca'], ['expired', 'CA vencido', 'expired'], ['stock', 'Estoque baixo', 'stock']];
+  $('#epi-chips').innerHTML = chips.map(([value, label, tone]) => `<button type="button" class="ui-chip${filter === value ? ' active' : ''}" data-epi-chip="${value}"${tone ? ` data-tone="${tone}"` : ''}>${label} <b>${quantity(epis.filter(item => epiFilterMatch(item, value)).length)}</b></button>`).join('');
+  if (filtered.length === 1) epiSelectedId = filtered[0].id;
+  else if (!epis.some(item => item.id === epiSelectedId)) epiSelectedId = null;
   table.innerHTML = filtered.map(item => {
-    const alert = caAlert(item);
     const image = productImageUrl(item);
-    const caNumber = item.requires_ca ? (item.ca_number || 'Não informado') : 'Não se aplica';
-    const caExpiry = item.requires_ca ? (item.ca_expiry_date ? new Date(`${item.ca_expiry_date}T00:00:00`).toLocaleDateString('pt-BR') : 'Não informada') : '—';
-    return `<tr><td><div class="product-name-cell">${image ? `<span class="product-thumbnail"><img src="${esc(image)}" alt="Foto de ${esc(item.name)}" /></span>` : ''}<div><b>${esc(item.name)}</b><small>${esc([item.brand, item.model].filter(Boolean).join(' · ') || 'EPI')}</small></div></div></td><td>${esc(item.code)}</td><td>${esc(caNumber)}</td><td>${esc(caExpiry)}</td><td><b>${stockLabel(item)}</b><small>mínimo: ${quantity(item.minimum)} ${unitName(item.unit_of_measure)}</small></td><td>${status(item)}${alert ? `<small class="ca-status ${alert.type}">${esc(alert.label)}</small>` : ''}</td><td><div class="table-actions">${canManage ? `<button class="secondary-button" data-deliver-epi="${item.id}">Entregar</button><button class="secondary-button" data-edit-epi="${item.id}">Editar</button>` : ''}${canDelete ? `<button class="danger-button" data-delete-epi="${item.id}">Apagar</button>` : ''}${!canManage && !canDelete ? '—' : ''}</div></td></tr>`;
-  }).join('') || '<tr><td colspan="7" class="empty">Nenhum EPI encontrado para este filtro.</td></tr>';
+    const stockClass = Number(item.stock) === 0 ? ' is-out' : low(item) ? ' is-low' : '';
+    return `<tr data-epi-row="${esc(item.id)}"${item.id === epiSelectedId ? ' class="selected"' : ''}><td><div class="product-name-cell">${image ? `<span class="product-thumbnail"><img src="${esc(image)}" alt="Foto de ${esc(item.name)}" /></span>` : ''}<div><b>${esc(item.name)}</b><small>${esc([item.code, item.brand, item.model].filter(Boolean).join(' · '))}</small></div></div></td><td><b class="epi-stock${stockClass}">${stockLabel(item)}</b><small>mínimo: ${quantity(item.minimum)} ${unitName(item.unit_of_measure)}</small></td><td>${epiCaCell(item)}</td></tr>`;
+  }).join('') || '<tr><td colspan="3" class="empty">Nenhum EPI encontrado para este filtro.</td></tr>';
   $('#epi-deliveries-table').innerHTML = deliveries.map(item => `<tr><td>${date(item.createdAt)}</td><td><b>${esc(product(item.productId)?.name || 'EPI')}</b></td><td>${quantity(item.quantity)} ${unitName(product(item.productId)?.unit_of_measure)}</td><td>${esc(item.person || 'Não informado')}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">Nenhuma entrega de EPI registrada.</td></tr>';
-  document.querySelectorAll('[data-deliver-epi]').forEach(button => button.onclick = () => openEpiDelivery(button.dataset.deliverEpi));
-  document.querySelectorAll('[data-edit-epi]').forEach(button => button.onclick = () => openProductEditor(button.dataset.editEpi));
-  document.querySelectorAll('[data-delete-epi]').forEach(button => button.onclick = () => deleteProduct(button.dataset.deleteEpi));
+  renderEpiDetail();
+}
+
+function renderEpiDetail() {
+  const box = $('#epi-detail');
+  if (!box) return;
+  const item = activeProducts().filter(isEpiProduct).find(entry => entry.id === epiSelectedId);
+  if (!item) {
+    box.innerHTML = '<div class="ui-detail-empty"><b>Nenhum EPI selecionado</b><p>Clique em um EPI da lista para ver o CA, o estoque e registrar a entrega a um colaborador.</p></div>';
+    return;
+  }
+  const canManage = ['admin', 'operador'].includes(currentUser?.role);
+  const canDelete = currentUser?.role === 'admin';
+  const image = productImageUrl(item);
+  const field = (label, value) => value ? `<dt>${label}</dt><dd>${esc(value)}</dd>` : '';
+  const unit = unitName(item.unit_of_measure);
+  const alert = caAlert(item);
+  const caSituation = !item.requires_ca ? 'Não se aplica' : alert ? alert.label : item.ca_expiry_date ? 'Em dia' : 'Validade não informada';
+  const caExpiry = item.requires_ca ? (item.ca_expiry_date ? new Date(`${item.ca_expiry_date}T00:00:00`).toLocaleDateString('pt-BR') : 'Não informada') : '';
+  const recent = state.movements
+    .filter(entry => entry.type === 'saida' && !entry.fieldUsage && entry.productId === item.id)
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+    .slice(0, 3);
+  box.innerHTML = `${image ? `<img class="ui-detail-thumb" src="${esc(image)}" alt="Foto de ${esc(item.name)}" />` : ''}<div class="ui-detail-head"><div><h3>${esc(item.name)}</h3><p>${esc([item.code, item.category].filter(Boolean).join(' · '))}</p></div>${status(item)}</div>`
+    + `<dl class="ui-detail-fields">${field('Estoque', stockLabel(item))}${field('Mínimo', `${quantity(item.minimum)} ${unit}`)}${field('Número do CA', item.requires_ca ? (item.ca_number || 'Não informado') : '')}${field('Validade do CA', caExpiry)}${field('Situação do CA', caSituation)}${field('Marca', item.brand)}${field('Modelo', item.model)}${field('Descrição', item.description)}</dl>`
+    + (recent.length ? `<p class="ui-detail-sub">Últimas entregas deste EPI</p><dl class="ui-detail-fields">${recent.map(entry => `<dt>${date(entry.createdAt)}</dt><dd>${esc(`${quantity(entry.quantity)} ${unit} · ${entry.person || 'Não informado'}`)}</dd>`).join('')}</dl>` : '')
+    + (canManage || canDelete ? `<div class="ui-detail-actions">${canManage ? `<button class="primary" type="button" data-epi-deliver="${esc(item.id)}">Entregar</button><button class="secondary-button" type="button" data-epi-edit="${esc(item.id)}">Editar</button>` : ''}${canDelete ? `<button class="danger-link" type="button" data-epi-delete="${esc(item.id)}">Apagar EPI</button>` : ''}</div>` : '');
+  box.querySelectorAll('[data-epi-deliver]').forEach(button => button.onclick = () => openEpiDelivery(button.dataset.epiDeliver));
+  box.querySelectorAll('[data-epi-edit]').forEach(button => button.onclick = () => openProductEditor(button.dataset.epiEdit));
+  box.querySelectorAll('[data-epi-delete]').forEach(button => button.onclick = () => deleteProduct(button.dataset.epiDelete));
 }
 
 function renderMovementProductOptions(selectedProductId) {
@@ -3783,6 +3819,8 @@ $('#products-table').onclick = event => { const row = event.target.closest('[dat
 $('#product-chips').onclick = event => { const chip = event.target.closest('[data-product-chip]'); if (!chip) return; state.productFilter = 'all'; $('#product-status-filter').value = chip.dataset.productChip; renderProducts(); };
 $('#product-status-filter').onchange = () => { state.productFilter = 'all'; renderProducts(); };
 $('#epi-status-filter').onchange = renderEpis;
+$('#epis-table').onclick = event => { const row = event.target.closest('[data-epi-row]'); if (!row) return; epiSelectedId = row.dataset.epiRow; renderEpis(); };
+$('#epi-chips').onclick = event => { const chip = event.target.closest('[data-epi-chip]'); if (!chip) return; $('#epi-status-filter').value = chip.dataset.epiChip; renderEpis(); };
 $('#serial-search').oninput = debounce(renderSerials);
 $('#serial-status-filter').onchange = renderSerials;
 $('#serial-order').onchange = renderSerials;

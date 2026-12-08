@@ -17,11 +17,12 @@ const products = [
   ['Fita isolante', 'INS-010', 'Insumos', 'unidade', 40, 10, 4.5, 'quantidade'],
   ['Abraçadeira de nylon', 'INS-011', 'Insumos', 'pacote', 21, 5, 0, 'quantidade'],
   ['Máquina de fusão', 'FER-012', 'Ferramentas', 'unidade', 1, 0, 0, 'serial'],
+  ['Óculos de proteção', 'EPI-013', 'EPI', 'unidade', 5, 2, 9.0, 'quantidade'],
 ].map((p, i) => ({
   id: id('p', i + 1), name: p[0], code: p[1], category: p[2], unit: p[3], stock: p[4],
   minimum_stock: p[5], average_cost: p[6], tracking_mode: p[7], is_active: true,
   brand: null, model: null, description: null, requires_ca: p[2] === 'EPI',
-  ca_number: p[2] === 'EPI' ? '12345' : null, ca_expiry: p[2] === 'EPI' ? ahead(900).slice(0, 10) : null,
+  ca_number: p[2] === 'EPI' ? '12345' : null, ca_expiry_date: p[2] === 'EPI' ? ahead({ 'EPI-008': 12, 'EPI-013': -20 }[p[1]] ?? 900).slice(0, 10) : null,
   reorder_point: null, image_url: null, created_at: ago(90), updated_at: ago(1),
 }));
 
