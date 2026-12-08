@@ -200,7 +200,7 @@
 // (menos clique errado) e continua sendo o MESMO botão, com a mesma função e a
 // mesma confirmação. Só muda de lugar na tela; nada é gravado aqui.
 (function proRowMenu() {
-  const ACTIONS = '.table-actions > .danger-button, .movement-row-actions > .danger-button';
+  const ACTIONS = '.table-actions > .danger-button, .movement-row-actions > .danger-button, #serials-table .table-actions > [data-edit-serial]';
   let openMenu = null;
 
   function closeMenu(restoreFocus) {
@@ -265,6 +265,11 @@
   function sweep() {
     queued = false;
     document.querySelectorAll(ACTIONS).forEach(wrap);
+    // Menu sem nenhuma ação disponível para este usuário não deve aparecer (senão abre vazio).
+    document.querySelectorAll('.pro-row-menu').forEach(menu => {
+      const items = [...menu.querySelectorAll('.pro-row-menu-list > button')];
+      menu.hidden = !items.some(item => !item.hidden);
+    });
   }
   function schedule() {
     if (queued) return;

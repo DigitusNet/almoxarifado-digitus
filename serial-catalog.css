@@ -23,3 +23,25 @@
 #serials .serial-catalog-panel .table-actions button{padding:5px 7px;font-size:10px}
 @media(max-width:900px){#serials .serial-catalog-summary{grid-template-columns:repeat(2,minmax(0,1fr))}#serials .serial-catalog-toolbar select{flex:1 1 220px}#serials .serial-catalog-panel .table-wrap{max-height:62vh}}
 @media(max-width:520px){#serials .serial-catalog-summary{gap:8px}#serials .serial-catalog-summary article{min-height:62px;padding:10px 12px}#serials .serial-catalog-summary strong{font-size:21px}#serials .serial-catalog-toolbar{padding:9px}#serials .serial-catalog-toolbar select{min-width:0;width:100%}}
+
+/* Serial / MAC: identificação em uma coluna, status com cor própria e topo mais leve (só apresentação) */
+#serials .serial-catalog-panel .serial-ident b{display:block;color:#163c57;font-size:14px;font-weight:700;letter-spacing:.01em}
+#serials .serial-catalog-panel .serial-ident small{margin-top:2px;color:#6b8394;font-size:11.5px;line-height:1.35}
+#serials .serial-catalog-panel .badge[data-serial-status]{border:0;font-weight:700}
+#serials .serial-catalog-panel .badge[data-serial-status="disponivel"]{background:#e3f4e8;color:#1b6b35}
+#serials .serial-catalog-panel .badge[data-serial-status="com_colaborador"],#serials .serial-catalog-panel .badge[data-serial-status="instalacao_termo_pendente"]{background:#fdf0d5;color:#9a5b00}
+#serials .serial-catalog-panel .badge[data-serial-status="com_veiculo"]{background:#e0eefb;color:#1a5a96}
+#serials .serial-catalog-panel .badge[data-serial-status="instalado_cliente"]{background:#ece8fb;color:#5340b0}
+#serials .serial-catalog-panel .badge[data-serial-status="emprestado"]{background:#d9f2f2;color:#0b6666}
+#serials .serial-catalog-panel .badge[data-serial-status="aguardando_triagem"]{background:#eceff2;color:#4c6272}
+#serials .serial-catalog-panel .badge[data-serial-status="laboratorio"]{background:#dde6ee;color:#2f4a60}
+#serials .serial-catalog-panel .badge[data-serial-status="manutencao"]{background:#f5f0c4;color:#6e6000}
+#serials .serial-catalog-panel .badge[data-serial-status="defeito"]{background:#fcebeb;color:#a32d2d}
+#serials .serial-catalog-panel .badge[data-serial-status="baixado"]{background:#e8e8e8;color:#666}
+#serials .toolbar-actions-only{position:relative;z-index:2;margin:-58px 0 0;padding:0}
+#serials .registry-intro{margin:6px 0 8px;padding:0;border:0;background:none;color:#6b8394;font-size:12.5px;line-height:1.4}
+#serials .registry-intro b{color:#4a6577;font-weight:600}
+#serials .serial-catalog-summary{margin:6px 0 10px;gap:8px}
+#serials .serial-catalog-summary article{min-height:0;padding:8px 14px;display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+#serials .serial-catalog-summary strong{margin:0;font-size:20px}
+#serials .serial-catalog-panel .table-wrap{max-height:calc(100vh - 335px);min-height:260px}

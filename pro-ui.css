@@ -152,3 +152,4 @@ body.pro-menu-collapsed .app-shell .sidebar .account-popover{position:fixed;top:
 .pending-id{white-space:nowrap;line-height:1.25}
 .pending-unit{display:block}
 .pending-unit+.pending-unit{margin-top:6px}
+.pro-row-menu[hidden]{display:none}
