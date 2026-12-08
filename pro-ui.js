@@ -357,3 +357,30 @@
   tools.addEventListener('click', () => setTimeout(sync, 0));
   sync();
 })();
+
+// Movimentações > Registrar: botões de tipo (Saída / Entrada / Instalação) ligados à lista de Tipo, que continua existindo.
+(() => {
+  const select = document.getElementById('movement-type');
+  const submit = document.getElementById('movement-submit');
+  const buttons = [...document.querySelectorAll('[data-movement-type]')];
+  if (!select || !buttons.length) return;
+  const labels = { saida: 'Salvar saída', entrada: 'Salvar entrada', uso_os: 'Confirmar instalação' };
+  let shown = null;
+  const paint = () => {
+    if (select.value === shown) return;
+    shown = select.value;
+    buttons.forEach(button => button.classList.toggle('active', button.dataset.movementType === shown));
+    if (submit && labels[shown] && !submit.disabled) submit.textContent = labels[shown];
+    if (submit) submit.dataset.kind = shown;
+  };
+  buttons.forEach(button => button.addEventListener('click', () => {
+    if (select.value !== button.dataset.movementType) {
+      select.value = button.dataset.movementType;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    paint();
+  }));
+  select.addEventListener('change', paint);
+  setInterval(paint, 300);
+  paint();
+})();
