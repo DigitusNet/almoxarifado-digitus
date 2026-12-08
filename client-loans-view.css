@@ -1,0 +1,14 @@
+/* Comodatos: só o que é específico da aba (o padrão de chips/lista/painel está em list-detail.css) */
+#client-loans #client-loan-status-filter{display:none}
+#client-loans .ui-chips{margin:12px 0 10px}
+#client-loans .ui-chip[data-tone="ativo"]{--chip-bg:#ece8fb;--chip-fg:#5340b0}
+#client-loans .ui-chip[data-tone="pendente"]{--chip-bg:#fdf0d5;--chip-fg:#9a5b00}
+#client-loans .ui-chip[data-tone="encerrado"]{--chip-bg:#e3f4e8;--chip-fg:#1b6b35}
+#client-loans .client-loans-filters{display:grid;grid-template-columns:minmax(300px,1fr) minmax(170px,.4fr) minmax(190px,.45fr) auto;gap:10px;align-items:center;margin:0 0 14px;padding:0;border:0;background:none}
+#client-loans .client-loans-filters .client-loans-list-search{min-width:0}
+#client-loans .client-loans-filters input,#client-loans .client-loans-filters select{width:100%;height:40px;box-sizing:border-box;border:1px solid #d5e3ea;border-radius:8px;background:#fff;font:500 13.5px 'DM Sans',sans-serif}
+#client-loans .client-loans-panel>.table-wrap{max-height:calc(100vh - 470px);min-height:240px;overflow:auto}
+#client-loans .client-loans-panel .client-loan-pagination{border-top:1px solid #e3edf2}
+#client-loans .client-loans-panel td small{display:block;color:#6b8394}
+#client-loans .ui-detail-actions .primary{padding:9px 16px}
+.view .client-loans-overview .client-loan-metric.accent{--tone:#5340b0}

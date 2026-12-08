@@ -11,7 +11,7 @@ let receiptSubmitting = false;
 let movementOperationId = null;
 let movementBatch = [];
 let serialSelectedId = null, serialDetailToken = 0;
-let productSelectedId = null;
+let productSelectedId = null, clientLoanSelectedId = null;
 let receiptOperationId = null;
 let currentUser = null;
 let inventoryDetailsSessionId = null;
@@ -2564,26 +2564,24 @@ function renderClientLoans() {
   if (availableCount) availableCount.textContent = clientLoanAvailableTotal ?? availableItems.length;
   if (activeCount) activeCount.textContent = clientLoanMetrics.active;
   if (returnedCount) returnedCount.textContent = clientLoanMetrics.returned;
+  document.querySelectorAll('[data-cl-count]').forEach(node => { node.textContent = clientLoanMetrics[node.dataset.clCount] ?? 0; });
 
   if (state.loadStatus.clientLoans === 'loading') {
-    table.innerHTML = '<tr><td colspan="6" class="empty">Carregando comodatos...</td></tr>';
+    table.innerHTML = '<tr><td colspan="3" class="empty">Carregando comodatos...</td></tr>';
   } else if (state.loadStatus.clientLoans === 'error') {
-    table.innerHTML = '<tr><td colspan="6" class="empty">Não foi possível carregar os comodatos. Tente novamente.</td></tr>';
+    table.innerHTML = '<tr><td colspan="3" class="empty">Não foi possível carregar os comodatos. Tente novamente.</td></tr>';
   } else if (filteredLoans.length) {
+    if (filteredLoans.length === 1) clientLoanSelectedId = filteredLoans[0].id;
+    else if (!state.clientLoans.some(loan => loan.id === clientLoanSelectedId)) clientLoanSelectedId = null;
     table.innerHTML = filteredLoans.map(loan => {
-      const item = state.serialItems.find(entry => entry.id === loan.serial_item_id), itemProduct = item && product(item.product_id);
-      const status = statusOf(loan);
-      const statusLabel = status === 'ativo' ? 'Instalado no cliente' : status === 'encerrado' ? 'Devolvido / em estoque' : 'Pendente de análise';
-      const statusClass = status === 'ativo' ? 'saida' : status === 'encerrado' ? 'entrada' : 'low';
-      const customer = loan.customer_name || 'Não associado';
-      const originalLocation = loan.location_original && loan.location_original !== loan.customer_name ? loan.location_original : '';
-      const canReturn = status === 'ativo' && loan.serial_item_id && !loan.returned_at;
-      return `<tr><td><b>${esc(itemProduct?.name || loan.equipment_name_original || 'Equipamento não informado')}</b><small>${esc(itemProduct?.model || loan.model_original || loan.brand_original || '—')}</small></td><td><span>Patrimônio: <b>${esc(item?.asset_tag || loan.asset_tag_original || '—')}</b></span><small>MAC: ${esc(item?.mac_address || loan.mac_original || '—')}</small><small>Serial: ${esc(item?.serial_number || loan.serial_original || '—')}</small></td><td><b>${esc(customer)}</b><small>${esc(loan.city || originalLocation || '—')}</small></td><td>${date(loan.installed_at || loan.issued_at)}</td><td><span class="badge ${statusClass}">${statusLabel}</span>${loan.match_status && loan.match_status !== 'associado' ? `<small>${esc(loan.match_status === 'ambiguo' ? 'Associação ambígua' : 'Sem associação automática')}</small>` : ''}</td><td><div class="client-loan-row-actions">${canReturn ? `<button class="primary small-primary" data-return-client-loan="${loan.id}">Devolver</button>` : ''}<details><summary title="Mais ações">⋮</summary><div><button type="button" data-client-loan-details="${loan.id}">Ver detalhes</button><button type="button" data-client-loan-history="${loan.id}">Ver histórico</button><button type="button" disabled title="A edição de dados não faz parte desta otimização somente de consulta">Editar comodato</button><button class="danger-button" data-admin-only hidden data-delete-client-loan="${loan.id}">Excluir registro</button></div></details></div></td></tr>`;
+      const info = clientLoanInfo(loan);
+      const identity = [info.asset && `Patrimônio ${info.asset}`, info.mac && `MAC ${info.mac}`].filter(Boolean).join(' · ') || info.model || '—';
+      return `<tr data-client-loan-row="${esc(loan.id)}"${loan.id === clientLoanSelectedId ? ' class="selected"' : ''}><td class="serial-ident"><b>${esc(info.name)}</b><small>${esc(identity)}</small></td><td><b>${esc(info.customer)}</b><small>${esc(info.place || '—')}</small></td><td><span class="badge ${info.statusClass}">${info.statusLabel}</span>${info.matchNote ? `<small>${esc(info.matchNote)}</small>` : ''}</td></tr>`;
     }).join('');
   } else if (tableSearch || statusFilter || locationFilter || productFilter) {
-    table.innerHTML = '<tr><td colspan="6" class="empty">Nenhum comodato corresponde aos filtros.</td></tr>';
+    table.innerHTML = '<tr><td colspan="3" class="empty">Nenhum comodato corresponde aos filtros.</td></tr>';
   } else {
-    table.innerHTML = '<tr><td colspan="6" class="empty client-loans-empty"><div><span class="client-loans-empty-icon" aria-hidden="true">⌁</span><strong>Nenhum comodato registrado</strong><p>Instalações com MAC ou serial e importações confirmadas aparecerão aqui.</p></div></td></tr>';
+    table.innerHTML = '<tr><td colspan="3" class="empty client-loans-empty"><div><span class="client-loans-empty-icon" aria-hidden="true">⌁</span><strong>Nenhum comodato registrado</strong><p>Instalações com MAC ou serial e importações confirmadas aparecerão aqui.</p></div></td></tr>';
   }
 
   const selectedItem = clientLoanItem.value;
@@ -2603,12 +2601,47 @@ function renderClientLoans() {
   if (exactMatch) clientLoanItem.value = exactMatch.id;
   else if (loanableItems.some(item => item.id === selectedItem)) clientLoanItem.value = selectedItem;
   renderClientLoanFormSummary();
-  document.querySelectorAll('[data-return-client-loan]').forEach(button => button.onclick = () => openClientLoanReturn(button.dataset.returnClientLoan));
-  document.querySelectorAll('[data-delete-client-loan]').forEach(button => button.onclick = () => deleteClientLoan(button.dataset.deleteClientLoan));
-  document.querySelectorAll('[data-client-loan-details]').forEach(button => button.onclick = () => openClientLoanReadView(button.dataset.clientLoanDetails, false));
-  document.querySelectorAll('[data-client-loan-history]').forEach(button => button.onclick = () => openClientLoanReadView(button.dataset.clientLoanHistory, true));
   document.querySelectorAll('[data-open-client-loan]').forEach(button => button.onclick = () => $('#add-client-loan')?.click());
-  document.querySelectorAll('[data-delete-client-loan]').forEach(button => { button.hidden = currentUser?.role !== 'admin'; });
+  renderClientLoanDetail();
+}
+
+function clientLoanInfo(loan) {
+  const item = state.serialItems.find(entry => entry.id === loan.serial_item_id), itemProduct = item && product(item.product_id);
+  const status = loan.record_status || (loan.returned_at ? 'encerrado' : 'ativo');
+  return {
+    item, itemProduct, status,
+    statusLabel: status === 'ativo' ? 'Instalado no cliente' : status === 'encerrado' ? 'Devolvido / em estoque' : 'Pendente de análise',
+    statusClass: status === 'ativo' ? 'saida' : status === 'encerrado' ? 'entrada' : 'low',
+    name: itemProduct?.name || loan.equipment_name_original || 'Equipamento não informado',
+    model: itemProduct?.model || loan.model_original || loan.brand_original || '',
+    asset: item?.asset_tag || loan.asset_tag_original || '',
+    mac: item?.mac_address || loan.mac_original || '',
+    serial: item?.serial_number || loan.serial_original || '',
+    customer: loan.customer_name || 'Não associado',
+    place: loan.city || (loan.location_original && loan.location_original !== loan.customer_name ? loan.location_original : ''),
+    canReturn: status === 'ativo' && !!loan.serial_item_id && !loan.returned_at,
+    matchNote: loan.match_status && loan.match_status !== 'associado' ? (loan.match_status === 'ambiguo' ? 'Associação ambígua' : 'Sem associação automática') : ''
+  };
+}
+
+function renderClientLoanDetail() {
+  const box = $('#client-loan-detail');
+  if (!box) return;
+  const loan = state.clientLoans.find(entry => entry.id === clientLoanSelectedId);
+  if (!loan) {
+    box.innerHTML = '<div class="ui-detail-empty"><b>Nenhum comodato selecionado</b><p>Clique em um comodato da lista para ver o equipamento, o cliente e as opções de devolução e histórico.</p></div>';
+    return;
+  }
+  const info = clientLoanInfo(loan);
+  const field = (label, value) => value ? `<dt>${label}</dt><dd>${esc(value)}</dd>` : '';
+  const canDelete = currentUser?.role === 'admin';
+  box.innerHTML = `<div class="ui-detail-head"><div><h3>${esc(info.customer)}</h3><p>${esc(info.place || '—')}</p></div><span class="badge ${info.statusClass}">${info.statusLabel}</span></div>`
+    + `<dl class="ui-detail-fields">${field('Equipamento', info.name)}${field('Modelo', info.model)}${field('Patrimônio', info.asset)}${field('MAC', info.mac)}${field('Serial', info.serial)}${field('Referência do cliente', loan.customer_reference)}${field('Instalação', date(loan.installed_at || loan.issued_at))}${loan.returned_at ? field('Devolução', date(loan.returned_at)) : ''}${field('Associação', info.matchNote)}</dl>`
+    + `<div class="ui-detail-actions">${info.canReturn ? `<button class="primary" type="button" data-return-client-loan="${esc(loan.id)}">Devolver</button>` : ''}<button class="secondary-button" type="button" data-client-loan-details="${esc(loan.id)}">Ver detalhes</button><button class="secondary-button" type="button" data-client-loan-history="${esc(loan.id)}">Ver histórico</button>${canDelete ? `<button class="danger-link" type="button" data-delete-client-loan="${esc(loan.id)}">Excluir registro</button>` : ''}</div>`;
+  box.querySelectorAll('[data-return-client-loan]').forEach(button => button.onclick = () => openClientLoanReturn(button.dataset.returnClientLoan));
+  box.querySelectorAll('[data-delete-client-loan]').forEach(button => button.onclick = () => deleteClientLoan(button.dataset.deleteClientLoan));
+  box.querySelectorAll('[data-client-loan-details]').forEach(button => button.onclick = () => openClientLoanReadView(button.dataset.clientLoanDetails, false));
+  box.querySelectorAll('[data-client-loan-history]').forEach(button => button.onclick = () => openClientLoanReadView(button.dataset.clientLoanHistory, true));
 }
 
 async function loadClientLoanLocations() {
@@ -3747,6 +3780,7 @@ $('#client-loan-clear-filters').onclick = () => {
   document.querySelectorAll('[data-client-loan-tab]').forEach(button => button.classList.toggle('active', button.dataset.clientLoanTab === ''));
   loadClientLoansPage({ resetPage:true });
 };
+$('#client-loans-table').onclick = event => { const row = event.target.closest('[data-client-loan-row]'); if (!row) return; clientLoanSelectedId = row.dataset.clientLoanRow; document.querySelectorAll('#client-loans-table tr').forEach(item => item.classList.toggle('selected', item === row)); renderClientLoanDetail(); };
 document.querySelectorAll('[data-client-loan-tab]').forEach(button => button.onclick = () => {
   $('#client-loan-status-filter').value = button.dataset.clientLoanTab;
   document.querySelectorAll('[data-client-loan-tab]').forEach(item => item.classList.toggle('active', item === button));
