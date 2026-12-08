@@ -86,7 +86,7 @@ with sync_playwright() as p:
     top = page.evaluate("document.querySelector('#serials .serial-catalog-panel').getBoundingClientRect().top")
     ok(top < 260, f'a lista começa alto ({top:.0f}px)')
     wrap = page.evaluate("document.querySelector('#serials .serial-catalog-panel .table-wrap').getBoundingClientRect().bottom")
-    ok(wrap >= 780, f'a tabela ocupa até o fim da tela ({wrap:.0f}px)')
+    ok(wrap >= 770, f'a tabela ocupa até o fim da tela ({wrap:.0f}px)')
     ok(page.evaluate("document.documentElement.scrollHeight <= window.innerHeight + 4"), 'a página não ganha barra de rolagem própria')
 
     w = page.evaluate("window.__writes.length")

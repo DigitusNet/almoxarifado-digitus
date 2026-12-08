@@ -1,0 +1,46 @@
+/* Padrão visual único das abas (carregado por último): cartões de resumo, topo, filtros e tabelas.
+   Só aparência: nenhuma função, dado ou botão muda. A Visão geral mantém seus cartões escuros próprios. */
+
+/* 1) Cartões de resumo: um só estilo, com barra colorida ao lado */
+.view :is(.loan-metric,.client-loan-metric,.statement-metric,.epi-metrics .metric,.receipts-metrics article,.history-metrics article){
+  --tone:#29668a;position:relative;display:block;min-height:0;padding:14px 18px 14px 20px;border:1px solid #d7e4ea!important;border-left:4px solid var(--tone)!important;border-radius:10px!important;
+  background:#fff!important;box-shadow:0 2px 8px #173f5b0d!important;color:#163c57!important;text-align:left;transform:none}
+.view :is(.loan-metric,.client-loan-metric,.statement-metric,.epi-metrics .metric,.receipts-metrics article,.history-metrics article)::before,
+.view :is(.loan-metric,.client-loan-metric,.statement-metric,.epi-metrics .metric,.receipts-metrics article,.history-metrics article)::after{display:none!important}
+.view :is(.loan-metric,.client-loan-metric,.statement-metric,.epi-metrics .metric,.receipts-metrics article,.history-metrics article) span:not([class*="icon"]){
+  display:block;color:#6b8394!important;font:600 12.5px/1.3 'DM Sans',sans-serif!important;letter-spacing:0;text-transform:none}
+.view :is(.loan-metric,.client-loan-metric,.statement-metric,.epi-metrics .metric,.receipts-metrics article,.history-metrics article) strong{
+  display:block;margin:4px 0 2px!important;color:#163c57!important;font:800 28px/1.1 'DM Sans',sans-serif!important}
+.view :is(.loan-metric,.client-loan-metric,.statement-metric,.epi-metrics .metric,.receipts-metrics article,.history-metrics article) small{
+  display:block;color:#6b8394!important;font:500 12px/1.3 'DM Sans',sans-serif!important}
+.view :is(.loan-metric,.client-loan-metric,.statement-metric,.epi-metrics .metric,.receipts-metrics article,.history-metrics article):is(.warning,.accent) {--tone:#d97a2b}
+.view .client-loan-metric.accent{--tone:#29668a}
+.view .loan-metric.warning strong,.view .epi-metrics .metric.warning strong{color:#c4621a!important}
+.view .statement-entry{--tone:#2f7d75}.view .statement-output{--tone:#c0453f}.view .statement-balance{--tone:#29668a}
+.view .receipts-metrics article.warning{--tone:#d97a2b}.view .receipts-metrics article.success{--tone:#2f7d75}
+.view .history-metrics .history-metric-exit{--tone:#c0453f}.view .history-metrics .history-metric-entry{--tone:#2f7d75}.view .history-metrics .history-metric-technician{--tone:#d97a2b}.view .history-metrics .history-metric-installation{--tone:#5340b0}
+.view :is(.receipts-metrics,.history-metrics) article{display:flex!important;align-items:center;gap:12px}
+.view :is(.receipts-metrics,.history-metrics) article [class*="icon"]{flex:none;width:34px;height:34px;display:grid;place-items:center;border-radius:50%;background:color-mix(in srgb,var(--tone) 12%,#fff)!important;color:var(--tone)!important;font-size:16px}
+.view :is(.loan-metrics,.epi-metrics,.client-loans-overview,.statement-summary,.receipts-metrics,.history-metrics){gap:12px}
+
+/* 2) Frase de apoio do topo: mesma letra em todas as abas */
+.view :is(.registry-intro,.client-loans-description,.receipts-page-copy>p,.epi-toolbar .muted){
+  margin:0 0 10px;padding:0;border:0;background:none;color:#6b8394;font:500 13px/1.45 'DM Sans',sans-serif}
+.view .registry-intro b{color:#4a6577;font-weight:600}
+
+/* 3) Botão principal sempre no canto direito, na linha do título */
+.view>.toolbar-actions-only{position:relative;z-index:2;margin:-58px 0 16px;padding:0;min-height:0}
+.view>.toolbar:not(.toolbar-actions-only)>.toolbar-actions,.view .receipts-page-header>.toolbar-actions,.view .client-loans-header-actions{align-self:flex-start;position:relative;z-index:2;margin-top:-58px}
+
+/* 4) Filtros: mesma altura e acabamento (busca, listas, datas) */
+.view :is(.toolbar,.history-filters,.statement-filters,.serial-toolbar) :is(select,input[type="search"],input[type="text"],input[type="date"],input:not([type])){
+  height:40px;padding-top:0;padding-bottom:0;border:1px solid #d5e3ea;border-radius:8px;background-color:#fff;color:#163c57;font:500 13.5px 'DM Sans',sans-serif}
+.view :is(.toolbar,.serial-toolbar) .search{border-radius:8px}
+.view :is(.toolbar,.history-filters,.statement-filters,.serial-toolbar) :is(select,input):focus{border-color:#29668a;outline:2px solid #29668a22}
+
+/* 5) Tabelas: cabeçalho e linhas iguais */
+.view .table-wrap thead th{background:#eef4f8;color:#5d7788;font:700 11.5px 'DM Sans',sans-serif;letter-spacing:.06em;text-transform:uppercase}
+.view .table-wrap tbody tr:hover td{background:#f5fafc}
+
+/* Botões de ação do topo nunca quebram em duas linhas */
+.view .toolbar-actions button{white-space:nowrap}
