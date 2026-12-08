@@ -2299,7 +2299,7 @@ function renderSerials() {
   else if (serialSelectedId && !serials.some(item => item.id === serialSelectedId)) serialSelectedId = null;
   renderWindowedTable(table, serials, item => {
     const itemProduct = product(item.product_id), location = state.locations.find(entry => entry.id === item.current_location_id);
-    return `<tr data-serial-row="${esc(item.id)}"${item.id === serialSelectedId ? ' class="selected"' : ''}><td class="serial-ident"><b>${esc(serialIdentMain(item))}</b><small>${esc(itemProduct?.name || 'Item removido')}</small></td><td>${esc(item.current_technician || location?.name || item.customer_name || '—')}</td><td><span class="badge ${serialStatusClass(item.status)}" data-serial-status="${esc(item.status)}">${esc(serialStatusName(item.status))}</span></td></tr>`;
+    return `<tr data-serial-row="${esc(item.id)}"${item.id === serialSelectedId ? ' class="selected"' : ''}><td class="serial-ident"><b>${esc(itemProduct?.name || 'Item removido')}</b><small>${esc(serialIdentMain(item))}</small></td><td>${esc(item.current_technician || location?.name || item.customer_name || '—')}</td><td><span class="badge ${serialStatusClass(item.status)}" data-serial-status="${esc(item.status)}">${esc(serialStatusName(item.status))}</span></td></tr>`;
   }, '<tr><td colspan="3" class="empty">Nenhuma unidade rastreável encontrada.</td></tr>', () => {});
   const locations = state.locations.filter(item => item.active);
   $('#serial-location').innerHTML = '<option value="">Almoxarifado central</option>' + locations.map(item => `<option value="${item.id}">${esc(item.name)}</option>`).join('');
