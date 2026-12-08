@@ -101,5 +101,10 @@ const serial_items = [{
 export const fixtures = {
   profiles, users, products, collaborators, vehicles, stock_locations, technician_pendencies, serial_items, technician_pending_items,
   tool_loans: [...openLoanFixtures, ...tool_loans],
+  serial_movements: [
+    { id: id('sm', 1), serial_item_id: id('s', 1), action: 'entrada', previous_status: null, new_status: 'disponivel', recipient: null, created_at: ago(50) },
+    { id: id('sm', 2), serial_item_id: id('s', 1), action: 'transferencia', previous_status: 'disponivel', new_status: 'com_colaborador', recipient: 'Técnico Um', created_at: ago(20) },
+    { id: id('sm', 3), serial_item_id: id('s', 1), action: 'transferencia', previous_status: 'com_colaborador', new_status: 'disponivel', recipient: null, created_at: ago(5) },
+  ],
   movements: [{ id: id('m', 1), movement_type: 'saida', field_usage: false, product_id: id('p', 4), quantity: 1, created_at: ago(40) }, ...extraMovements],
 };

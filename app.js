@@ -10,6 +10,7 @@ let movementSubmitting = false;
 let receiptSubmitting = false;
 let movementOperationId = null;
 let movementBatch = [];
+let serialSelectedId = null, serialDetailToken = 0;
 let receiptOperationId = null;
 let currentUser = null;
 let inventoryDetailsSessionId = null;
@@ -1030,12 +1031,58 @@ function expiryNotifications() {
 }
 const serialStatusName = status => ({ disponivel:'Em estoque', com_colaborador:'Com técnico', com_veiculo:'Com veículo', instalacao_termo_pendente:'Com técnico', instalado_cliente:'Instalado', emprestado:'Emprestado', aguardando_triagem:'Aguardando triagem', laboratorio:'Oficina', manutencao:'Em manutenção', defeito:'Defeito', baixado:'Baixado' })[status] || status;
 const serialStatusClass = status => ({ disponivel:'ok', com_colaborador:'saida', com_veiculo:'saida', instalacao_termo_pendente:'saida', instalado_cliente:'saida', emprestado:'saida', aguardando_triagem:'low', laboratorio:'low', manutencao:'low', defeito:'out', baixado:'out' })[status] || 'low';
-// Serial / MAC: uma coluna só de identificação, com o patrimônio em destaque e MAC/serial menores embaixo.
-function serialIdentCell(item) {
+// Serial / MAC: "Com técnico" reúne também o termo pendente; o patrimônio vem em destaque.
+const serialStatusGroup = status => status === 'instalacao_termo_pendente' ? 'com_colaborador' : status;
+const SERIAL_GROUP_ORDER = ['disponivel', 'com_colaborador', 'com_veiculo', 'instalado_cliente', 'emprestado', 'aguardando_triagem', 'laboratorio', 'manutencao', 'defeito', 'baixado'];
+const SERIAL_CORE_GROUPS = ['disponivel', 'com_colaborador', 'instalado_cliente'];
+function serialIdentMain(item) {
   const ids = [['', item.asset_tag], ['MAC ', item.mac_address], ['Serial ', item.serial_number]].filter(([, value]) => value);
-  if (!ids.length) return '<td class="serial-ident"><b>—</b></td>';
-  const [main, ...rest] = ids;
-  return `<td class="serial-ident"><b>${esc(main[0] + main[1])}</b>${rest.length ? `<small>${rest.map(([label, value]) => esc(label + value)).join(' · ')}</small>` : ''}</td>`;
+  return ids.length ? ids[0][0] + ids[0][1] : '—';
+}
+function renderSerialDetail() {
+  const box = $('#serial-detail');
+  if (!box) return;
+  const item = state.serialItems.find(entry => entry.id === serialSelectedId);
+  serialDetailToken += 1;
+  if (!item) {
+    box.innerHTML = '<div class="serial-detail-empty"><b>Nenhum equipamento selecionado</b><p>Clique em uma unidade da lista para ver MAC, serial, quem está com ela e os últimos movimentos.</p></div>';
+    return;
+  }
+  const itemProduct = product(item.product_id), location = state.locations.find(entry => entry.id === item.current_location_id);
+  const canManageSerial = ['admin', 'operador'].includes(currentUser?.role);
+  const field = (label, value) => value ? `<dt>${label}</dt><dd>${esc(value)}</dd>` : '';
+  const where = item.current_technician || location?.name || item.customer_name || '—';
+  box.innerHTML = `<div class="serial-detail-head"><div><h3>${esc(serialIdentMain(item))}</h3><p>${esc(itemProduct?.name || 'Item removido')}${itemProduct?.code ? ` · ${esc(itemProduct.code)}` : ''}</p></div><span class="badge ${serialStatusClass(item.status)}" data-serial-status="${esc(item.status)}">${esc(serialStatusName(item.status))}</span></div>`
+    + `<dl class="serial-detail-fields">${field('Onde está', where)}${item.withdrawn_at ? field('Retirada', date(item.withdrawn_at)) : ''}${item.due_at ? field('Prazo', date(item.due_at)) : ''}${field('Patrimônio', item.asset_tag)}${field('MAC', item.mac_address)}${field('Serial', item.serial_number)}</dl>`
+    + `<div class="serial-detail-actions">${item.status !== 'baixado' ? `<button class="secondary-button" type="button" data-move-serial="${esc(item.id)}">Mover</button>` : ''}${canManageSerial ? `<button class="secondary-button" type="button" data-edit-serial="${esc(item.id)}">Editar</button>` : ''}<button class="text-button" type="button" data-history-serial="${esc(item.id)}">Histórico completo</button></div>`
+    + '<div class="serial-detail-moves-wrap"><h4>Últimos movimentos</h4><ul id="serial-detail-moves"><li class="muted">Carregando…</li></ul></div>';
+  box.querySelectorAll('[data-move-serial]').forEach(button => button.onclick = () => openSerialTransfer(button.dataset.moveSerial));
+  box.querySelectorAll('[data-edit-serial]').forEach(button => button.onclick = () => openSerialEdit(button.dataset.editSerial));
+  box.querySelectorAll('[data-history-serial]').forEach(button => button.onclick = () => openSerialHistory(button.dataset.historySerial));
+  loadSerialDetailMoves(item.id, serialDetailToken);
+}
+async function loadSerialDetailMoves(id, token) {
+  let rows = [];
+  try {
+    const { data, error } = await supabase.from('serial_movements').select('*').eq('serial_item_id', id).order('created_at', { ascending: false }).limit(3);
+    if (!error && Array.isArray(data)) rows = data;
+  } catch (error) { rows = []; }
+  const list = $('#serial-detail-moves');
+  if (!list || token !== serialDetailToken) return;
+  list.innerHTML = rows.length ? rows.slice(0, 3).map(entry => {
+    const flow = entry.previous_status ? `${serialStatusName(entry.previous_status)} → ${serialStatusName(entry.new_status)}` : `Entrada · ${serialStatusName(entry.new_status)}`;
+    const who = entry.recipient || entry.customer_name || '';
+    return `<li class="serial-detail-move"><span>${esc(date(entry.created_at))}</span><b>${esc(flow)}</b>${who ? `<small>${esc(who)}</small>` : ''}</li>`;
+  }).join('') : '<li class="muted">Nenhum movimento registrado.</li>';
+}
+function renderSerialChips(groupCounts) {
+  const box = $('#serial-chips');
+  if (!box) return;
+  const active = $('#serial-status-filter').value;
+  const total = state.serialItems.length;
+  const groups = SERIAL_GROUP_ORDER.filter(group => (groupCounts[group] || 0) > 0 || SERIAL_CORE_GROUPS.includes(group));
+  box.innerHTML = `<button type="button" class="serial-chip${active ? '' : ' active'}" data-serial-chip="">Todos <b>${quantity(total)}</b></button>`
+    + groups.map(group => `<button type="button" class="serial-chip${active === group ? ' active' : ''}" data-serial-chip="${group}" data-serial-status="${group}">${esc(serialStatusName(group))} <b>${quantity(groupCounts[group] || 0)}</b></button>`).join('');
 }
 const serialActionName = action => ({ transferencia:'Transferência', instalacao:'Instalação no cliente', termo_recebido:'Instalação no cliente', laboratorio:'Envio à oficina', retorno:'Retorno ao almoxarifado', baixa:'Baixa / sucata', emprestimo_cliente:'Comodato a cliente', devolucao_cliente:'Devolução de comodato' })[action] || action;
 const isLaboratorySerial = item => ['laboratorio', 'manutencao', 'defeito', 'aguardando_triagem'].includes(item.status);
@@ -2148,15 +2195,13 @@ function renderSerials() {
   select.value = serialProducts.some(item => item.id === selected) ? selected : serialProducts[0]?.id || '';
   const statusFilter = $('#serial-status-filter'), orderSelect = $('#serial-order');
   const selectedStatus = statusFilter.value;
-  const availableStatuses = [...new Set(state.serialItems.map(item => item.status).filter(Boolean))]
-    .sort((a, b) => serialStatusName(a).localeCompare(serialStatusName(b), 'pt-BR'));
+  const groupCounts = {};
+  state.serialItems.forEach(item => { const group = serialStatusGroup(item.status); if (group) groupCounts[group] = (groupCounts[group] || 0) + 1; });
+  const availableStatuses = SERIAL_GROUP_ORDER.filter(group => groupCounts[group] || SERIAL_CORE_GROUPS.includes(group))
+    .concat(Object.keys(groupCounts).filter(group => !SERIAL_GROUP_ORDER.includes(group)));
   statusFilter.innerHTML = '<option value="">Todos os status</option>' + availableStatuses.map(value => `<option value="${esc(value)}">${esc(serialStatusName(value))}</option>`).join('');
   statusFilter.value = availableStatuses.includes(selectedStatus) ? selectedStatus : '';
-
-  $('#serial-total-count').textContent = quantity(state.serialItems.length);
-  $('#serial-stock-count').textContent = quantity(state.serialItems.filter(item => item.status === 'disponivel').length);
-  $('#serial-technician-count').textContent = quantity(state.serialItems.filter(item => item.status === 'com_colaborador').length);
-  $('#serial-installed-count').textContent = quantity(state.serialItems.filter(item => item.status === 'instalado_cliente').length);
+  renderSerialChips(groupCounts);
 
   const collator = new Intl.Collator('pt-BR', { numeric:true, sensitivity:'base' });
   const text = value => String(value || '');
@@ -2172,7 +2217,7 @@ function renderSerials() {
   const productOrder = (left, right) => compareText(productName(left), productName(right));
   const order = orderSelect.value || 'product-asc';
   const serials = state.serialItems
-    .filter(item => matchesSerialSearch(item, $('#serial-search').value) && (!statusFilter.value || item.status === statusFilter.value))
+    .filter(item => matchesSerialSearch(item, $('#serial-search').value) && (!statusFilter.value || serialStatusGroup(item.status) === statusFilter.value))
     .sort((left, right) => {
       if (order === 'product-desc') return -productOrder(left, right) || compareAsset(left, right);
       if (order === 'asset-asc') return compareAsset(left, right) || productOrder(left, right);
@@ -2181,22 +2226,15 @@ function renderSerials() {
       if (order === 'created-asc') return new Date(left.created_at || 0) - new Date(right.created_at || 0) || productOrder(left, right);
       return productOrder(left, right) || compareAsset(left, right);
     });
+  if (serials.length === 1) serialSelectedId = serials[0].id;
+  else if (serialSelectedId && !serials.some(item => item.id === serialSelectedId)) serialSelectedId = null;
   renderWindowedTable(table, serials, item => {
     const itemProduct = product(item.product_id), location = state.locations.find(entry => entry.id === item.current_location_id);
-    const canManageSerial = ['admin', 'operador'].includes(currentUser?.role);
-    return `<tr><td><b>${esc(itemProduct?.name || 'Item removido')}</b><small>${esc(itemProduct?.code || '—')}</small></td>${serialIdentCell(item)}<td>${esc(item.current_technician || location?.name || item.customer_name || '—')}</td><td><span class="badge ${serialStatusClass(item.status)}" data-serial-status="${esc(item.status)}">${esc(serialStatusName(item.status))}</span></td><td><div class="table-actions">${item.status !== 'baixado' ? `<button class="secondary-button" data-move-serial="${item.id}">Mover</button>` : ''}${canManageSerial ? `<button class="secondary-button" data-edit-serial="${item.id}">Editar</button>` : ''}<button class="text-button" data-history-serial="${item.id}">Histórico</button><button class="danger-button" data-admin-only hidden data-delete-serial="${item.id}">Excluir</button></div></td></tr>`;
-  }, '<tr><td colspan="5" class="empty">Nenhuma unidade rastreável encontrada.</td></tr>', () => {
-    document.querySelectorAll('[data-move-serial]').forEach(button => button.onclick = () => openSerialTransfer(button.dataset.moveSerial));
-    document.querySelectorAll('[data-history-serial]').forEach(button => button.onclick = () => openSerialHistory(button.dataset.historySerial));
-    document.querySelectorAll('[data-delete-serial]').forEach(button => button.onclick = () => deleteSerialItem(button.dataset.deleteSerial));
-    document.querySelectorAll('[data-edit-serial]').forEach(button => button.onclick = () => openSerialEdit(button.dataset.editSerial));
-  });
+    return `<tr data-serial-row="${esc(item.id)}"${item.id === serialSelectedId ? ' class="selected"' : ''}><td class="serial-ident"><b>${esc(serialIdentMain(item))}</b><small>${esc(itemProduct?.name || 'Item removido')}</small></td><td>${esc(item.current_technician || location?.name || item.customer_name || '—')}</td><td><span class="badge ${serialStatusClass(item.status)}" data-serial-status="${esc(item.status)}">${esc(serialStatusName(item.status))}</span></td></tr>`;
+  }, '<tr><td colspan="3" class="empty">Nenhuma unidade rastreável encontrada.</td></tr>', () => {});
   const locations = state.locations.filter(item => item.active);
   $('#serial-location').innerHTML = '<option value="">Almoxarifado central</option>' + locations.map(item => `<option value="${item.id}">${esc(item.name)}</option>`).join('');
-  document.querySelectorAll('[data-move-serial]').forEach(button => button.onclick = () => openSerialTransfer(button.dataset.moveSerial));
-  document.querySelectorAll('[data-history-serial]').forEach(button => button.onclick = () => openSerialHistory(button.dataset.historySerial));
-  document.querySelectorAll('[data-delete-serial]').forEach(button => button.onclick = () => deleteSerialItem(button.dataset.deleteSerial));
-  document.querySelectorAll('[data-edit-serial]').forEach(button => button.onclick = () => openSerialEdit(button.dataset.editSerial));
+  renderSerialDetail();
 }
 
 function renderLaboratory() {
@@ -3636,6 +3674,20 @@ $('#epi-status-filter').onchange = renderEpis;
 $('#serial-search').oninput = debounce(renderSerials);
 $('#serial-status-filter').onchange = renderSerials;
 $('#serial-order').onchange = renderSerials;
+$('#serial-chips').onclick = event => {
+  const chip = event.target.closest('[data-serial-chip]');
+  if (!chip) return;
+  $('#serial-status-filter').value = chip.dataset.serialChip;
+  renderSerials();
+};
+$('#serials-table').onclick = event => {
+  const row = event.target.closest('tr[data-serial-row]');
+  if (!row) return;
+  serialSelectedId = row.dataset.serialRow;
+  document.querySelectorAll('#serials-table tr.selected').forEach(entry => entry.classList.remove('selected'));
+  row.classList.add('selected');
+  renderSerialDetail();
+};
 $('#lab-search').oninput = debounce(renderLaboratory);
 document.querySelectorAll('#loan-search, #loan-status-filter, #loan-technician-filter, #loan-equipment-filter, #loan-period-from, #loan-period-to').forEach(input => input.addEventListener(input.tagName === 'INPUT' ? 'input' : 'change', renderLoans));
 document.querySelectorAll('[data-loan-card-filter]').forEach(button => button.onclick = () => { $('#loan-status-filter').value = button.dataset.loanCardFilter; renderLoans(); });

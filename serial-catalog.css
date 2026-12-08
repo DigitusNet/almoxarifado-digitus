@@ -41,7 +41,51 @@
 #serials .toolbar-actions-only{position:relative;z-index:2;margin:-58px 0 0;padding:0}
 #serials .registry-intro{margin:6px 0 8px;padding:0;border:0;background:none;color:#6b8394;font-size:12.5px;line-height:1.4}
 #serials .registry-intro b{color:#4a6577;font-weight:600}
-#serials .serial-catalog-summary{margin:6px 0 10px;gap:8px}
-#serials .serial-catalog-summary article{min-height:0;padding:8px 14px;display:flex;align-items:baseline;justify-content:space-between;gap:10px}
-#serials .serial-catalog-summary strong{margin:0;font-size:20px}
-#serials .serial-catalog-panel .table-wrap{max-height:calc(100vh - 335px);min-height:260px}
+
+/* Serial / MAC: chips de status, lista enxuta e painel de detalhes */
+#serials #serial-status-filter{display:none}
+#serials .serial-catalog-toolbar{margin-top:8px}
+#serials .serial-chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 12px}
+#serials .serial-chip{--chip-bg:#163c57;--chip-fg:#163c57;display:inline-flex;align-items:center;gap:7px;padding:6px 13px;border:1px solid #d5e3ea;border-radius:16px;background:#fff;color:#4a6577;font:600 12.5px 'DM Sans',sans-serif;cursor:pointer}
+#serials .serial-chip b{color:#163c57;font-weight:700}
+#serials .serial-chip:hover{border-color:#9fb8c7}
+#serials .serial-chip[data-serial-status]::before{content:'';width:8px;height:8px;border-radius:50%;background:var(--chip-fg)}
+#serials .serial-chip.active{background:#163c57;border-color:#163c57;color:#fff}
+#serials .serial-chip.active b{color:#fff}
+#serials .serial-chip.active[data-serial-status]{background:var(--chip-bg);border-color:var(--chip-fg);color:var(--chip-fg)}
+#serials .serial-chip.active[data-serial-status] b{color:var(--chip-fg)}
+#serials .serial-chip[data-serial-status="disponivel"]{--chip-bg:#e3f4e8;--chip-fg:#1b6b35}
+#serials .serial-chip[data-serial-status="com_colaborador"]{--chip-bg:#fdf0d5;--chip-fg:#9a5b00}
+#serials .serial-chip[data-serial-status="com_veiculo"]{--chip-bg:#e0eefb;--chip-fg:#1a5a96}
+#serials .serial-chip[data-serial-status="instalado_cliente"]{--chip-bg:#ece8fb;--chip-fg:#5340b0}
+#serials .serial-chip[data-serial-status="emprestado"]{--chip-bg:#d9f2f2;--chip-fg:#0b6666}
+#serials .serial-chip[data-serial-status="aguardando_triagem"]{--chip-bg:#eceff2;--chip-fg:#4c6272}
+#serials .serial-chip[data-serial-status="laboratorio"]{--chip-bg:#dde6ee;--chip-fg:#2f4a60}
+#serials .serial-chip[data-serial-status="manutencao"]{--chip-bg:#f5f0c4;--chip-fg:#6e6000}
+#serials .serial-chip[data-serial-status="defeito"]{--chip-bg:#fcebeb;--chip-fg:#a32d2d}
+#serials .serial-chip[data-serial-status="baixado"]{--chip-bg:#e8e8e8;--chip-fg:#666}
+#serials .serial-layout{display:grid;grid-template-columns:minmax(0,1fr) 370px;gap:14px;align-items:start}
+#serials .serial-catalog-panel .table-wrap{max-height:calc(100vh - 370px);min-height:260px}
+#serials .serial-catalog-panel tbody tr{cursor:pointer}
+#serials .serial-catalog-panel tbody tr.selected td{background:#e8f1fb}
+#serials .serial-catalog-panel tbody tr.selected td:first-child{box-shadow:inset 3px 0 0 #29668a}
+#serials .serial-detail{position:sticky;top:82px;min-height:260px;padding:18px;border:1px solid #d7e4ea;border-radius:10px;background:#fff;box-shadow:0 8px 22px #173f5b12}
+#serials .serial-detail-empty{padding:44px 14px;text-align:center;color:#6b8394;font-size:13px;line-height:1.5}
+#serials .serial-detail-empty b{display:block;margin-bottom:6px;color:#163c57;font-size:15px}
+#serials .serial-detail-empty p{margin:0}
+#serials .serial-detail-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px}
+#serials .serial-detail-head h3{margin:0;color:#163c57;font:800 20px/1.2 'DM Sans',sans-serif;overflow-wrap:anywhere}
+#serials .serial-detail-head p{margin:3px 0 0;color:#6b8394;font-size:13px}
+#serials .serial-detail-head .badge{flex:none;min-width:0;padding:4px 11px}
+#serials .serial-detail-fields{display:grid;grid-template-columns:auto 1fr;gap:7px 14px;margin:0 0 14px;font-size:13px}
+#serials .serial-detail-fields dt{color:#6b8394}
+#serials .serial-detail-fields dd{margin:0;color:#163c57;font-weight:600;overflow-wrap:anywhere}
+#serials .serial-detail-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid #e3edf1}
+#serials .serial-detail-actions .secondary-button{flex:1 1 90px;padding:8px 10px;font-size:13px}
+#serials .serial-detail-moves-wrap h4{margin:0 0 9px;color:#6b8394;font-size:11px;letter-spacing:.05em;text-transform:uppercase}
+#serials .serial-detail-moves-wrap ul{display:grid;gap:10px;margin:0;padding:0;list-style:none;font-size:13px}
+#serials .serial-detail-move{display:grid;gap:1px}
+#serials .serial-detail-move span{color:#6b8394;font-size:12px}
+#serials .serial-detail-move b{color:#163c57;font-weight:600}
+#serials .serial-detail-move small{color:#6b8394}
+@media(max-width:1100px){#serials .serial-layout{grid-template-columns:1fr}#serials .serial-detail{position:static}}

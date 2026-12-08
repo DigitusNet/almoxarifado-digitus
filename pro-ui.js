@@ -200,7 +200,7 @@
 // (menos clique errado) e continua sendo o MESMO botão, com a mesma função e a
 // mesma confirmação. Só muda de lugar na tela; nada é gravado aqui.
 (function proRowMenu() {
-  const ACTIONS = '.table-actions > .danger-button, .movement-row-actions > .danger-button, #serials-table .table-actions > [data-edit-serial]';
+  const ACTIONS = '.table-actions > .danger-button, .movement-row-actions > .danger-button';
   let openMenu = null;
 
   function closeMenu(restoreFocus) {
