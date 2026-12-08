@@ -31,7 +31,10 @@ with sync_playwright() as p:
     ok(heads == ['Equipamento','Onde está','Status'], f'colunas: {heads}')
     ok(page.evaluate("document.querySelectorAll('#serials-table button').length") == 0, 'nenhum botão dentro das linhas')
     cell = page.inner_text('#serials-table tr:nth-child(3) td:nth-child(1)')
-    ok('007320' in cell and 'ONU Modelo B' in cell, 'patrimônio em destaque com o nome do equipamento')
+    ok('007320' in cell and 'ONU Modelo B' in cell, 'a linha mostra o nome do equipamento e o patrimônio')
+    big = page.inner_text('#serials-table tr:nth-child(3) td:nth-child(1) b').strip()
+    small = page.inner_text('#serials-table tr:nth-child(3) td:nth-child(1) small').strip()
+    ok(big == 'ONU Modelo B' and small == '007320', f'nome do equipamento em destaque e patrimônio menor (grande={big!r}, pequeno={small!r})')
 
     print(' painel de detalhes')
     ok(page.is_visible('#serial-detail') and 'Clique' in page.inner_text('#serial-detail'), 'sem seleção o painel orienta a clicar numa unidade')
