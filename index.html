@@ -18,6 +18,9 @@
     <link rel="stylesheet" href="dashboard-view.css" />
     <link rel="stylesheet" href="movement-view.css" />
     <link rel="stylesheet" href="serial-catalog.css" />
+    <link rel="stylesheet" href="list-detail.css" />
+    <link rel="stylesheet" href="products-view.css" />
+    <link rel="stylesheet" href="ui-standard.css" />
     <link rel="stylesheet" href="pro-ui.css" />
   </head>
   <body>
@@ -120,7 +123,8 @@
 
         <section id="products" class="view">
           <div class="toolbar"><div class="product-filter-controls"><label class="search"><span>⌕</span><input id="product-search" placeholder="Buscar por nome, categoria ou código" /></label><select id="product-category-filter" aria-label="Filtrar por categoria"><option value="">Todas as categorias</option></select><select id="product-status-filter" aria-label="Filtrar por situação"><option value="">Todas as situações</option><option value="available">Disponível</option><option value="low">Estoque baixo</option><option value="out">Sem estoque</option></select></div><div class="toolbar-actions"><button class="secondary-button" id="scan-product-code">⌁ Ler código</button><button class="secondary-button" id="import-products" data-manager-only hidden>↑ Importar planilha</button><button class="primary" id="add-product" data-manager-only hidden>+ Cadastrar produto</button></div></div>
-          <section class="panel table-panel"><div class="table-wrap"><table><thead><tr><th>Produto</th><th>Código</th><th>Categoria</th><th id="products-cost-heading" data-admin-only hidden>Custo unitário</th><th>Estoque</th><th>Status</th><th>Ações</th></tr></thead><tbody id="products-table"></tbody></table></div></section>
+          <div id="product-chips" class="ui-chips" role="group" aria-label="Filtrar por situação"></div>
+          <div class="ui-layout"><section class="panel table-panel products-panel ui-list-panel"><div class="table-wrap"><table><thead><tr><th>Produto</th><th>Código</th><th>Categoria</th><th>Estoque</th><th>Status</th></tr></thead><tbody id="products-table"></tbody></table></div></section><aside class="panel ui-detail" id="product-detail" aria-live="polite"></aside></div>
         </section>
 
         <section id="epis" class="view" hidden>
@@ -165,7 +169,7 @@
           <div class="registry-intro"><b>Use esta tela para os itens marcados como “Por serial / MAC”.</b> Cada ONU, roteador, switch, ferramenta ou patrimônio terá seu próprio registro e status.</div>
           
           <div class="toolbar serial-toolbar serial-catalog-toolbar"><label class="search"><span>⌕</span><input id="serial-search" placeholder="Item, serial, MAC, patrimônio, local ou cliente" /></label><select id="serial-status-filter" aria-label="Filtrar unidades por status"><option value="">Todos os status</option></select><select id="serial-order" aria-label="Ordenar unidades"><option value="product-asc">Nome do equipamento (A–Z)</option><option value="product-desc">Nome do equipamento (Z–A)</option><option value="asset-asc">Patrimônio (crescente)</option><option value="asset-desc">Patrimônio (decrescente)</option><option value="created-desc">Data de cadastro (mais recentes)</option><option value="created-asc">Data de cadastro (mais antigos)</option></select></div>
-          <div id="serial-chips" class="serial-chips" role="group" aria-label="Filtrar por status"></div><div class="serial-layout"><section class="panel table-panel serial-catalog-panel"><div class="table-wrap"><table><thead><tr><th>Equipamento</th><th>Onde está</th><th>Status</th></tr></thead><tbody id="serials-table"></tbody></table></div></section><aside class="panel serial-detail" id="serial-detail" aria-live="polite"></aside></div>
+          <div id="serial-chips" class="ui-chips" role="group" aria-label="Filtrar por status"></div><div class="ui-layout"><section class="panel table-panel serial-catalog-panel ui-list-panel"><div class="table-wrap"><table><thead><tr><th>Equipamento</th><th>Onde está</th><th>Status</th></tr></thead><tbody id="serials-table"></tbody></table></div></section><aside class="panel ui-detail" id="serial-detail" aria-live="polite"></aside></div>
         </section>
 
         <section id="laboratory" class="view" hidden>

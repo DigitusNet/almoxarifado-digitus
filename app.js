@@ -11,6 +11,7 @@ let receiptSubmitting = false;
 let movementOperationId = null;
 let movementBatch = [];
 let serialSelectedId = null, serialDetailToken = 0;
+let productSelectedId = null;
 let receiptOperationId = null;
 let currentUser = null;
 let inventoryDetailsSessionId = null;
@@ -1045,7 +1046,7 @@ function renderSerialDetail() {
   const item = state.serialItems.find(entry => entry.id === serialSelectedId);
   serialDetailToken += 1;
   if (!item) {
-    box.innerHTML = '<div class="serial-detail-empty"><b>Nenhum equipamento selecionado</b><p>Clique em uma unidade da lista para ver MAC, serial, quem está com ela e os últimos movimentos.</p></div>';
+    box.innerHTML = '<div class="ui-detail-empty"><b>Nenhum equipamento selecionado</b><p>Clique em uma unidade da lista para ver MAC, serial, quem está com ela e os últimos movimentos.</p></div>';
     return;
   }
   const itemProduct = product(item.product_id), location = state.locations.find(entry => entry.id === item.current_location_id);
@@ -1054,9 +1055,9 @@ function renderSerialDetail() {
   const holderFields = item.current_technician ? field('Técnico', item.current_technician) + field('Local', location?.name)
     : item.customer_name ? field('Cliente', item.customer_name)
     : field('Onde está', location?.name || '—');
-  box.innerHTML = `<div class="serial-detail-head"><div><h3>${esc(serialIdentMain(item))}</h3><p>${esc(itemProduct?.name || 'Item removido')}${itemProduct?.code ? ` · ${esc(itemProduct.code)}` : ''}</p></div><span class="badge ${serialStatusClass(item.status)}" data-serial-status="${esc(item.status)}">${esc(serialStatusName(item.status))}</span></div>`
-    + `<dl class="serial-detail-fields">${holderFields}${item.withdrawn_at ? field('Retirada', date(item.withdrawn_at)) : ''}${item.due_at ? field('Prazo', date(item.due_at)) : ''}${field('Patrimônio', item.asset_tag)}${field('MAC', item.mac_address)}${field('Serial', item.serial_number)}</dl>`
-    + `<div class="serial-detail-actions">${item.status !== 'baixado' ? `<button class="secondary-button" type="button" data-move-serial="${esc(item.id)}">Mover</button>` : ''}${canManageSerial ? `<button class="secondary-button" type="button" data-edit-serial="${esc(item.id)}">Editar</button>` : ''}<button class="text-button" type="button" data-history-serial="${esc(item.id)}">Histórico completo</button></div>`
+  box.innerHTML = `<div class="ui-detail-head"><div><h3>${esc(serialIdentMain(item))}</h3><p>${esc(itemProduct?.name || 'Item removido')}${itemProduct?.code ? ` · ${esc(itemProduct.code)}` : ''}</p></div><span class="badge ${serialStatusClass(item.status)}" data-serial-status="${esc(item.status)}">${esc(serialStatusName(item.status))}</span></div>`
+    + `<dl class="ui-detail-fields">${holderFields}${item.withdrawn_at ? field('Retirada', date(item.withdrawn_at)) : ''}${item.due_at ? field('Prazo', date(item.due_at)) : ''}${field('Patrimônio', item.asset_tag)}${field('MAC', item.mac_address)}${field('Serial', item.serial_number)}</dl>`
+    + `<div class="ui-detail-actions">${item.status !== 'baixado' ? `<button class="secondary-button" type="button" data-move-serial="${esc(item.id)}">Mover</button>` : ''}${canManageSerial ? `<button class="secondary-button" type="button" data-edit-serial="${esc(item.id)}">Editar</button>` : ''}<button class="text-button" type="button" data-history-serial="${esc(item.id)}">Histórico completo</button></div>`
     + '<div class="serial-detail-moves-wrap"><h4>Últimos movimentos</h4><ul id="serial-detail-moves"><li class="muted">Carregando…</li></ul></div>';
   box.querySelectorAll('[data-move-serial]').forEach(button => button.onclick = () => openSerialTransfer(button.dataset.moveSerial));
   box.querySelectorAll('[data-edit-serial]').forEach(button => button.onclick = () => openSerialEdit(button.dataset.editSerial));
@@ -1083,8 +1084,8 @@ function renderSerialChips(groupCounts) {
   const active = $('#serial-status-filter').value;
   const total = state.serialItems.length;
   const groups = SERIAL_GROUP_ORDER.filter(group => (groupCounts[group] || 0) > 0 || SERIAL_CORE_GROUPS.includes(group));
-  box.innerHTML = `<button type="button" class="serial-chip${active ? '' : ' active'}" data-serial-chip="">Todos <b>${quantity(total)}</b></button>`
-    + groups.map(group => `<button type="button" class="serial-chip${active === group ? ' active' : ''}" data-serial-chip="${group}" data-serial-status="${group}">${esc(serialStatusName(group))} <b>${quantity(groupCounts[group] || 0)}</b></button>`).join('');
+  box.innerHTML = `<button type="button" class="ui-chip${active ? '' : ' active'}" data-serial-chip="">Todos <b>${quantity(total)}</b></button>`
+    + groups.map(group => `<button type="button" class="ui-chip${active === group ? ' active' : ''}" data-serial-chip="${group}" data-tone="${group}" data-serial-status="${group}">${esc(serialStatusName(group))} <b>${quantity(groupCounts[group] || 0)}</b></button>`).join('');
 }
 const serialActionName = action => ({ transferencia:'Transferência', instalacao:'Instalação no cliente', termo_recebido:'Instalação no cliente', laboratorio:'Envio à oficina', retorno:'Retorno ao almoxarifado', baixa:'Baixa / sucata', emprestimo_cliente:'Comodato a cliente', devolucao_cliente:'Devolução de comodato' })[action] || action;
 const isLaboratorySerial = item => ['laboratorio', 'manutencao', 'defeito', 'aguardando_triagem'].includes(item.status);
@@ -1429,12 +1430,19 @@ async function closeReminder(id) {
   await load();
 }
 
+function renderProductChips(baseProducts, active, canViewCosts, match) {
+  const box = $('#product-chips');
+  if (!box) return;
+  const chips = [['', 'Todos'], ['available', 'Disponível'], ['low', 'Estoque baixo'], ['out', 'Sem estoque']];
+  if (canViewCosts) chips.push(['nocost', 'Sem custo']);
+  box.innerHTML = chips.map(([value, label]) => `<button type="button" class="ui-chip${active === value ? ' active' : ''}" data-product-chip="${value}"${value ? ` data-tone="${value}"` : ''}>${label} <b>${quantity(baseProducts.filter(item => match(item, value)).length)}</b></button>`).join('');
+}
+
 function renderProducts() {
   const query = $('#product-search').value.toLowerCase();
   const canDelete = currentUser?.role === 'admin';
   const canEdit = ['admin', 'operador'].includes(currentUser?.role);
   const canViewCosts = currentUser?.role === 'admin';
-  $('#products-cost-heading').hidden = !canViewCosts;
   const categorySelect = $('#product-category-filter'), statusSelect = $('#product-status-filter');
   const selectedCategory = categorySelect.value;
   const categories = [...new Set(activeProducts().filter(item => !isEpiProduct(item)).map(item => item.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
@@ -1442,24 +1450,47 @@ function renderProducts() {
   categorySelect.value = categories.includes(selectedCategory) ? selectedCategory : '';
   if (canViewCosts && !statusSelect.querySelector('[value="nocost"]')) statusSelect.insertAdjacentHTML('beforeend', '<option value="nocost">Sem custo cadastrado</option>');
   const category = categorySelect.value, statusFilter = statusSelect.value;
-  const products = activeProducts().filter(item => {
+  const productStatusMatch = (item, filter) => !filter
+    || filter === 'available' && Number(item.stock) > 0 && !low(item)
+    || filter === 'low' && low(item) && Number(item.stock) > 0
+    || filter === 'out' && Number(item.stock) === 0
+    || filter === 'nocost' && !(Number(item.average_cost) > 0);
+  const baseProducts = activeProducts().filter(item => {
     if (isEpiProduct(item)) return false;
     const matchesPreset = state.productFilter !== 'low' || low(item);
     const matchesCategory = !category || item.category === category;
-    const matchesStatus = !statusFilter
-      || statusFilter === 'available' && Number(item.stock) > 0 && !low(item)
-      || statusFilter === 'low' && low(item) && Number(item.stock) > 0
-      || statusFilter === 'out' && Number(item.stock) === 0
-      || statusFilter === 'nocost' && !(Number(item.average_cost) > 0);
-    return matchesPreset && matchesCategory && matchesStatus && `${item.name} ${item.code} ${item.category}`.toLowerCase().includes(query);
+    return matchesPreset && matchesCategory && `${item.name} ${item.code} ${item.category}`.toLowerCase().includes(query);
   });
+  const products = baseProducts.filter(item => productStatusMatch(item, statusFilter));
+  renderProductChips(baseProducts, statusFilter, canViewCosts, productStatusMatch);
+  if (products.length === 1) productSelectedId = products[0].id;
+  else if (!activeProducts().some(item => item.id === productSelectedId)) productSelectedId = null;
   renderWindowedTable($('#products-table'), products, item => {
     const image = productImageUrl(item);
-    return `<tr><td><div class="product-name-cell">${image ? `<span class="product-thumbnail"><img src="${esc(image)}" alt="Foto de ${esc(item.name)}" /></span>` : ''}<div><b>${esc(item.name)}</b><small>${esc([item.brand, item.model].filter(Boolean).join(' · ') || (item.tracking_mode === 'serializado' ? 'Rastreável por serial/MAC' : 'Controle por quantidade'))}</small></div></div></td><td>${esc(item.code)}</td><td>${esc(item.category)}</td>${canViewCosts ? `<td>${Number(item.average_cost) > 0 ? `<b>${currency(item.average_cost)}</b><small>por ${unitName(item.unit_of_measure)}</small>` : '<span class="no-cost">sem custo</span>'}</td>` : ''}<td><b>${stockLabel(item)}</b><small>mínimo: ${quantity(item.minimum)} ${unitName(item.unit_of_measure)}</small></td><td>${status(item)}</td><td><div class="table-actions">${canEdit ? `<button class="secondary-button" data-edit-product="${item.id}">Editar</button>` : ''}${canDelete ? `<button class="danger-button" data-delete-product="${item.id}">Apagar</button>` : ''}${!canEdit && !canDelete ? '—' : ''}</div></td></tr>`;
-  }, `<tr><td colspan="${canViewCosts ? 7 : 6}" class="empty">Nenhum produto encontrado.</td></tr>`, () => {
-  document.querySelectorAll('[data-edit-product]').forEach(button => button.onclick = () => openProductEditor(button.dataset.editProduct));
-  document.querySelectorAll('[data-delete-product]').forEach(button => button.onclick = () => deleteProduct(button.dataset.deleteProduct));
-  });
+    return `<tr data-product-row="${esc(item.id)}"${item.id === productSelectedId ? ' class="selected"' : ''}><td><div class="product-name-cell">${image ? `<span class="product-thumbnail"><img src="${esc(image)}" alt="Foto de ${esc(item.name)}" /></span>` : ''}<div><b>${esc(item.name)}</b><small>${esc([item.brand, item.model].filter(Boolean).join(' · ') || (item.tracking_mode === 'serializado' ? 'Rastreável por serial/MAC' : 'Controle por quantidade'))}</small></div></div></td><td class="product-code">${esc(item.code)}</td><td>${item.category ? `<span class="product-category-tag">${esc(item.category)}</span>` : ''}</td><td><b class="product-stock${Number(item.stock) === 0 ? ' is-out' : low(item) ? ' is-low' : ''}">${stockLabel(item)}</b><small>mínimo: ${quantity(item.minimum)} ${unitName(item.unit_of_measure)}</small></td><td>${status(item)}</td></tr>`;
+  }, `<tr><td colspan="5" class="empty">Nenhum produto encontrado.</td></tr>`, () => {});
+  renderProductDetail();
+}
+
+function renderProductDetail() {
+  const box = $('#product-detail');
+  if (!box) return;
+  const item = activeProducts().find(entry => entry.id === productSelectedId);
+  if (!item) {
+    box.innerHTML = '<div class="ui-detail-empty"><b>Nenhum produto selecionado</b><p>Clique em um produto da lista para ver estoque, custo e as opções de editar.</p></div>';
+    return;
+  }
+  const canEdit = ['admin', 'operador'].includes(currentUser?.role);
+  const canDelete = currentUser?.role === 'admin';
+  const canViewCosts = currentUser?.role === 'admin';
+  const image = productImageUrl(item);
+  const field = (label, value) => value ? `<dt>${label}</dt><dd>${esc(value)}</dd>` : '';
+  const unit = unitName(item.unit_of_measure);
+  box.innerHTML = `${image ? `<img class="ui-detail-thumb" src="${esc(image)}" alt="Foto de ${esc(item.name)}" />` : ''}<div class="ui-detail-head"><div><h3>${esc(item.name)}</h3><p>${esc([item.code, item.category].filter(Boolean).join(' · '))}</p></div>${status(item)}</div>`
+    + `<dl class="ui-detail-fields">${field('Estoque', stockLabel(item))}${field('Mínimo', `${quantity(item.minimum)} ${unit}`)}${canViewCosts ? field('Custo unitário', Number(item.average_cost) > 0 ? `${currency(item.average_cost)} por ${unit}` : 'sem custo cadastrado') : ''}${field('Controle', item.tracking_mode === 'serializado' ? 'Por serial / MAC' : 'Por quantidade')}${field('Marca', item.brand)}${field('Modelo', item.model)}${field('Descrição', item.description)}</dl>`
+    + (canEdit || canDelete ? `<div class="ui-detail-actions">${canEdit ? `<button class="secondary-button" type="button" data-edit-product="${esc(item.id)}">Editar</button>` : ''}${canDelete ? `<button class="danger-link" type="button" data-delete-product="${esc(item.id)}">Apagar produto</button>` : ''}</div>` : '');
+  box.querySelectorAll('[data-edit-product]').forEach(button => button.onclick = () => openProductEditor(button.dataset.editProduct));
+  box.querySelectorAll('[data-delete-product]').forEach(button => button.onclick = () => deleteProduct(button.dataset.deleteProduct));
 }
 
 function renderEpis() {
@@ -3671,6 +3702,8 @@ $('#dashboard-reorder-card').onclick = () => showProducts('low');
 $('#dashboard-value-card').onclick = () => { if (currentUser?.role === 'admin') view('statement'); };
 $('#product-search').oninput = debounce(() => { state.productFilter = 'all'; renderProducts(); });
 $('#product-category-filter').onchange = () => { state.productFilter = 'all'; renderProducts(); };
+$('#products-table').onclick = event => { const row = event.target.closest('[data-product-row]'); if (!row) return; productSelectedId = row.dataset.productRow; renderProducts(); };
+$('#product-chips').onclick = event => { const chip = event.target.closest('[data-product-chip]'); if (!chip) return; state.productFilter = 'all'; $('#product-status-filter').value = chip.dataset.productChip; renderProducts(); };
 $('#product-status-filter').onchange = () => { state.productFilter = 'all'; renderProducts(); };
 $('#epi-status-filter').onchange = renderEpis;
 $('#serial-search').oninput = debounce(renderSerials);
