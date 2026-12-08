@@ -1429,6 +1429,14 @@ async function closeReminder(id) {
   await load();
 }
 
+function renderProductChips(baseProducts, active, canViewCosts, match) {
+  const box = $('#product-chips');
+  if (!box) return;
+  const chips = [['', 'Todos'], ['available', 'Disponível'], ['low', 'Estoque baixo'], ['out', 'Sem estoque']];
+  if (canViewCosts) chips.push(['nocost', 'Sem custo']);
+  box.innerHTML = chips.map(([value, label]) => `<button type="button" class="product-chip${active === value ? ' active' : ''}" data-product-chip="${value}"${value ? ` data-product-situation="${value}"` : ''}>${label} <b>${quantity(baseProducts.filter(item => match(item, value)).length)}</b></button>`).join('');
+}
+
 function renderProducts() {
   const query = $('#product-search').value.toLowerCase();
   const canDelete = currentUser?.role === 'admin';
@@ -1442,20 +1450,22 @@ function renderProducts() {
   categorySelect.value = categories.includes(selectedCategory) ? selectedCategory : '';
   if (canViewCosts && !statusSelect.querySelector('[value="nocost"]')) statusSelect.insertAdjacentHTML('beforeend', '<option value="nocost">Sem custo cadastrado</option>');
   const category = categorySelect.value, statusFilter = statusSelect.value;
-  const products = activeProducts().filter(item => {
+  const productStatusMatch = (item, filter) => !filter
+    || filter === 'available' && Number(item.stock) > 0 && !low(item)
+    || filter === 'low' && low(item) && Number(item.stock) > 0
+    || filter === 'out' && Number(item.stock) === 0
+    || filter === 'nocost' && !(Number(item.average_cost) > 0);
+  const baseProducts = activeProducts().filter(item => {
     if (isEpiProduct(item)) return false;
     const matchesPreset = state.productFilter !== 'low' || low(item);
     const matchesCategory = !category || item.category === category;
-    const matchesStatus = !statusFilter
-      || statusFilter === 'available' && Number(item.stock) > 0 && !low(item)
-      || statusFilter === 'low' && low(item) && Number(item.stock) > 0
-      || statusFilter === 'out' && Number(item.stock) === 0
-      || statusFilter === 'nocost' && !(Number(item.average_cost) > 0);
-    return matchesPreset && matchesCategory && matchesStatus && `${item.name} ${item.code} ${item.category}`.toLowerCase().includes(query);
+    return matchesPreset && matchesCategory && `${item.name} ${item.code} ${item.category}`.toLowerCase().includes(query);
   });
+  const products = baseProducts.filter(item => productStatusMatch(item, statusFilter));
+  renderProductChips(baseProducts, statusFilter, canViewCosts, productStatusMatch);
   renderWindowedTable($('#products-table'), products, item => {
     const image = productImageUrl(item);
-    return `<tr><td><div class="product-name-cell">${image ? `<span class="product-thumbnail"><img src="${esc(image)}" alt="Foto de ${esc(item.name)}" /></span>` : ''}<div><b>${esc(item.name)}</b><small>${esc([item.brand, item.model].filter(Boolean).join(' · ') || (item.tracking_mode === 'serializado' ? 'Rastreável por serial/MAC' : 'Controle por quantidade'))}</small></div></div></td><td>${esc(item.code)}</td><td>${esc(item.category)}</td>${canViewCosts ? `<td>${Number(item.average_cost) > 0 ? `<b>${currency(item.average_cost)}</b><small>por ${unitName(item.unit_of_measure)}</small>` : '<span class="no-cost">sem custo</span>'}</td>` : ''}<td><b>${stockLabel(item)}</b><small>mínimo: ${quantity(item.minimum)} ${unitName(item.unit_of_measure)}</small></td><td>${status(item)}</td><td><div class="table-actions">${canEdit ? `<button class="secondary-button" data-edit-product="${item.id}">Editar</button>` : ''}${canDelete ? `<button class="danger-button" data-delete-product="${item.id}">Apagar</button>` : ''}${!canEdit && !canDelete ? '—' : ''}</div></td></tr>`;
+    return `<tr><td><div class="product-name-cell">${image ? `<span class="product-thumbnail"><img src="${esc(image)}" alt="Foto de ${esc(item.name)}" /></span>` : ''}<div><b>${esc(item.name)}</b><small>${esc([item.brand, item.model].filter(Boolean).join(' · ') || (item.tracking_mode === 'serializado' ? 'Rastreável por serial/MAC' : 'Controle por quantidade'))}</small></div></div></td><td class="product-code">${esc(item.code)}</td><td>${item.category ? `<span class="product-category-tag">${esc(item.category)}</span>` : ''}</td>${canViewCosts ? `<td>${Number(item.average_cost) > 0 ? `<b>${currency(item.average_cost)}</b><small>por ${unitName(item.unit_of_measure)}</small>` : '<span class="no-cost">sem custo</span>'}</td>` : ''}<td><b class="product-stock${Number(item.stock) === 0 ? ' is-out' : low(item) ? ' is-low' : ''}">${stockLabel(item)}</b><small>mínimo: ${quantity(item.minimum)} ${unitName(item.unit_of_measure)}</small></td><td>${status(item)}</td><td><div class="table-actions">${canEdit ? `<button class="secondary-button" data-edit-product="${item.id}">Editar</button>` : ''}${canDelete ? `<button class="danger-button" data-delete-product="${item.id}">Apagar</button>` : ''}${!canEdit && !canDelete ? '—' : ''}</div></td></tr>`;
   }, `<tr><td colspan="${canViewCosts ? 7 : 6}" class="empty">Nenhum produto encontrado.</td></tr>`, () => {
   document.querySelectorAll('[data-edit-product]').forEach(button => button.onclick = () => openProductEditor(button.dataset.editProduct));
   document.querySelectorAll('[data-delete-product]').forEach(button => button.onclick = () => deleteProduct(button.dataset.deleteProduct));
@@ -3671,6 +3681,7 @@ $('#dashboard-reorder-card').onclick = () => showProducts('low');
 $('#dashboard-value-card').onclick = () => { if (currentUser?.role === 'admin') view('statement'); };
 $('#product-search').oninput = debounce(() => { state.productFilter = 'all'; renderProducts(); });
 $('#product-category-filter').onchange = () => { state.productFilter = 'all'; renderProducts(); };
+$('#product-chips').onclick = event => { const chip = event.target.closest('[data-product-chip]'); if (!chip) return; state.productFilter = 'all'; $('#product-status-filter').value = chip.dataset.productChip; renderProducts(); };
 $('#product-status-filter').onchange = () => { state.productFilter = 'all'; renderProducts(); };
 $('#epi-status-filter').onchange = renderEpis;
 $('#serial-search').oninput = debounce(renderSerials);
