@@ -1473,7 +1473,7 @@ function renderMovement() {
   movementHistoryPage = Math.min(Math.max(1, movementHistoryPage), pageCount);
   const from = (movementHistoryPage - 1) * pageSize;
   const pageEntries = entries.slice(from, from + pageSize);
-  $('#movement-history').innerHTML = pageEntries.map(entry => historyTableRowHtml(entry, canDelete)).join('') || '<tr><td colspan="8" class="empty">Nenhuma movimentação encontrada. Ajuste os filtros ou o período.</td></tr>';
+  $('#movement-history').innerHTML = pageEntries.map(entry => historyTableRowHtml(entry, canDelete)).join('') || '<tr><td colspan="6" class="empty">Nenhuma movimentação encontrada. Ajuste os filtros ou o período.</td></tr>';
   $('#history-page-summary').textContent = entries.length ? `${from + 1}–${Math.min(from + pageSize, entries.length)} de ${entries.length} movimentações` : '0–0 de 0 movimentações';
   $('#history-page-label').textContent = `Página ${movementHistoryPage} de ${pageCount}`;
   $('#history-prev-page').disabled = movementHistoryPage <= 1;
@@ -1498,6 +1498,11 @@ function historyFactValue(entry, labels) {
   return entry.facts.find(fact => labels.includes(fact.label))?.value || '';
 }
 
+// Junta responsável, origem/destino e referência numa célula só, mostrando apenas o que existe.
+function historyDetailCell(parts) {
+  const shown = parts.filter(part => part && part !== '—');
+  return shown.length ? shown.map((part, index) => `<span class="${index ? 'movement-detail-line' : 'movement-detail-main'}">${esc(part)}</span>`).join('') : '—';
+}
 function historyTableRowHtml(entry, canDelete) {
   const productName = historyEntryProduct(entry);
   const quantityLabel = String(entry.title || '').includes(' — ') ? String(entry.title).split(' — ')[0] : '—';
@@ -1508,7 +1513,7 @@ function historyTableRowHtml(entry, canDelete) {
   const reference = [historyFactValue(entry, ['Patrimônio']), historyFactValue(entry, ['OS']) || historyFactValue(entry, ['Nota fiscal'])].filter(Boolean).join(' · ') || '—';
   const expanded = movementHistoryExpanded.has(entry.id);
   const detailFacts = [...entry.facts, { label:'Variação do estoque', value:entry.stockText }, { label:'Data e horário', value:date(entry.at) }];
-  return `<tr class="movement-history-row ${esc(entry.variant)}" data-history-entry="${esc(entry.id)}"><td><time datetime="${esc(entry.at || '')}">${date(entry.at)}</time></td><td><span class="movement-type ${esc(entry.variant)}"><i aria-hidden="true">${entry.icon}</i>${esc(entry.label)}</span></td><td><b>${esc(productName)}</b>${entry.subtitle ? `<small>${esc(entry.subtitle)}</small>` : ''}</td><td>${esc(quantityLabel)}</td><td>${esc(originDestination)}</td><td>${esc(responsible)}</td><td>${esc(reference)}</td><td><div class="movement-row-actions"><button class="text-button" data-history-expand="${esc(entry.id)}" type="button" aria-expanded="${expanded}">${expanded ? 'Ocultar' : 'Detalhes'}</button>${entry.receiptId ? `<button class="secondary-button" data-history-receipt="${entry.receiptId}" type="button">Recebimento</button>` : ''}${canDelete && entry.deleteMovementId ? `<button class="danger-button" data-delete-movement="${entry.deleteMovementId}" type="button">Apagar</button>` : ''}</div></td></tr>${expanded ? `<tr class="movement-detail-row"><td colspan="8"><div class="movement-detail-grid">${detailFacts.map(historyFactHtml).join('')}</div></td></tr>` : ''}`;
+  return `<tr class="movement-history-row ${esc(entry.variant)}" data-history-entry="${esc(entry.id)}"><td><time datetime="${esc(entry.at || '')}">${date(entry.at)}</time></td><td><span class="movement-type ${esc(entry.variant)}"><i aria-hidden="true">${entry.icon}</i>${esc(entry.label)}</span></td><td><b>${esc(productName)}</b>${entry.subtitle ? `<small>${esc(entry.subtitle)}</small>` : ''}</td><td>${esc(quantityLabel)}</td><td class="movement-history-detail">${historyDetailCell([responsible, originDestination, reference])}</td><td><div class="movement-row-actions"><button class="text-button" data-history-expand="${esc(entry.id)}" type="button" aria-expanded="${expanded}">${expanded ? 'Ocultar' : 'Detalhes'}</button>${entry.receiptId ? `<button class="secondary-button" data-history-receipt="${entry.receiptId}" type="button">Recebimento</button>` : ''}${canDelete && entry.deleteMovementId ? `<button class="danger-button" data-delete-movement="${entry.deleteMovementId}" type="button">Apagar</button>` : ''}</div></td></tr>${expanded ? `<tr class="movement-detail-row"><td colspan="6"><div class="movement-detail-grid">${detailFacts.map(historyFactHtml).join('')}</div></td></tr>` : ''}`;
 }
 
 function historyDayLabel(day) {

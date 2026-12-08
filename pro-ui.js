@@ -284,3 +284,11 @@
   new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
   schedule();
 })();
+
+// Movimentações: em "Instalação no cliente" o campo Cliente fica dentro de "Mais detalhes", então abrimos sozinho.
+(() => {
+  const more = document.getElementById('movement-more');
+  const type = document.getElementById('movement-type');
+  if (!more || !type) return;
+  type.addEventListener('change', () => { if (type.value === 'uso_os') more.open = true; });
+})();

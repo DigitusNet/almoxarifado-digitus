@@ -71,3 +71,44 @@
 @media(max-width:1050px){#movement .movement-layout{grid-template-columns:1fr}#movement .form-panel{position:static}#movement .history-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:680px){#movement .history-heading{padding:16px}#movement .history-heading h2{font-size:18px}#movement .history-metrics{gap:7px;padding:11px 14px}#movement .history-metrics article{padding:9px}.history-metrics strong{font-size:19px}#movement .history-type-shortcuts,#movement .history-filters,#movement .history-period-shortcuts{padding-left:14px;padding-right:14px}#movement .history-filters{grid-template-columns:1fr 1fr}#movement .history-filters .history-search-field{grid-column:1/-1}#movement .movement-history-footer{flex-wrap:wrap;padding:10px 14px}.movement-detail-grid{grid-template-columns:1fr 1fr}}
 @media(max-width:440px){#movement .history-metrics{grid-template-columns:1fr 1fr}.movement-detail-grid{grid-template-columns:1fr}.movement-history-footer>div{width:100%;justify-content:space-between}}
+
+/* Menos informação na tela: formulário enxuto, resumo em faixa, filtros em uma linha e tabela de 6 colunas. */
+#movement .movement-more{border-top:1px solid #e7eef2;padding-top:8px}
+#movement .movement-more>summary{display:flex;align-items:baseline;gap:8px;cursor:pointer;color:#2c759d;font-size:12px;font-weight:700;list-style:none;padding:2px 0}
+#movement .movement-more>summary::-webkit-details-marker{display:none}
+#movement .movement-more>summary::before{content:'+';display:inline-grid;place-items:center;width:16px;height:16px;border-radius:4px;background:#e9f3f7;font-weight:800}
+#movement .movement-more[open]>summary::before{content:'−'}
+#movement .movement-more>summary small{color:#7b91a1;font-size:11px;font-weight:400}
+#movement .movement-more>:not(summary){margin-top:10px}
+#movement .movement-more textarea{min-height:64px}
+#movement #movement-recipient-section{grid-template-columns:minmax(96px,.8fr) minmax(0,1.5fr);column-gap:10px}
+#movement #movement-recipient-section>.movement-section-title,#movement #movement-recipient-section>.movement-mode-help{grid-column:1/-1}
+#movement #movement-recipient-section>#movement-holder-field[hidden]+label{grid-column:1/-1}
+#movement .movement-form-section{gap:8px;padding-bottom:10px}
+#movement .history-heading .eyebrow{display:none}
+#movement .history-heading{padding:16px 20px 12px}
+#movement .history-metrics{display:flex;flex-wrap:wrap;gap:6px 22px;padding:8px 20px;align-items:center;background:#fbfcfd}
+#movement .history-metrics article{display:flex;align-items:baseline;gap:6px;padding:0;border:0;background:none;box-shadow:none;min-height:0}
+#movement .history-metrics .history-metric-icon{display:none}
+#movement .history-metrics article>div{display:flex;align-items:baseline;gap:6px}
+#movement .history-metrics small{display:none}
+#movement .history-metrics span{font-size:12px}
+#movement .history-metrics strong{font-size:15px;line-height:1.2}
+#movement .history-type-shortcuts{display:none}
+#movement .history-tools{padding:10px 20px 8px}
+#movement .history-filters{display:grid;grid-template-columns:minmax(180px,2.2fr) repeat(5,minmax(92px,1fr)) auto;gap:8px;padding:0;border:0;background:none;align-items:end}
+#movement .history-period-shortcuts{padding:8px 0 0;gap:6px}
+#movement .history-period-shortcuts>span{font-size:11px}
+#movement .movement-history-table{min-width:0;table-layout:auto}
+#movement .movement-history-table th:nth-child(1){width:112px}
+#movement .movement-history-table th:nth-child(4){width:88px}
+#movement .movement-history-table th:nth-child(6){width:96px}
+#movement .movement-history-table td,#movement .movement-history-table th{padding:9px 10px}
+#movement .movement-history-detail{white-space:normal;overflow-wrap:anywhere}
+#movement .movement-detail-main{display:block;color:#1d415d;font-weight:700}
+#movement .movement-detail-line{display:block;color:#71879a;font-size:11px;line-height:1.35}
+#movement .movement-row-actions{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-start}
+#movement .movement-row-actions{flex-wrap:nowrap;align-items:center;gap:6px}
+#movement .movement-history-table th:nth-child(6){width:128px}
+#movement .history-filters{grid-template-columns:minmax(180px,2.2fr) repeat(4,minmax(92px,1fr)) minmax(118px,1.1fr) auto}
+#movement #movement-installation-fields[hidden]{display:none}

@@ -1,0 +1,57 @@
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from common import ok, open_page, finish, sync_playwright
+
+def norm(t): return ' '.join(t.split())
+
+with sync_playwright() as p:
+    b, page = open_page(p, 1600, 1000)
+    errors = []
+    page.set_default_timeout(2500)
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.evaluate("document.querySelector('#pro-nav [data-view=movement]').click()"); page.wait_for_timeout(1500)
+    print('Movimentações — menos informação na tela')
+
+    print(' formulário')
+    ok(page.evaluate("!!document.querySelector('details.movement-more')"), 'existe "Mais detalhes" recolhido')
+    ok(page.evaluate("document.querySelector('details.movement-more')?.open === false"), '"Mais detalhes" começa fechado')
+    ok(not page.is_visible('#movement-note'), 'Observação fica escondida até abrir')
+    page.click('details.movement-more > summary'); page.wait_for_timeout(200)
+    ok(page.is_visible('#movement-note'), 'Observação aparece ao abrir')
+    ok(not page.is_visible('#movement-installation-customer'), 'campo Cliente não aparece em Saída (só em Instalação)')
+    ok(page.is_visible('#movement-work-order'), 'Número da OS (enviado ao salvar) continua acessível dentro de Mais detalhes')
+    ok(page.evaluate("!!document.querySelector('details.movement-more #movement-work-order')"), 'campo OS está dentro de Mais detalhes')
+    page.click('details.movement-more > summary')
+    page.select_option('#movement-type', 'uso_os'); page.wait_for_timeout(400)
+    ok(page.evaluate("document.querySelector('details.movement-more')?.open === true"), 'em Instalação o "Mais detalhes" abre sozinho (campo Cliente)')
+    ok(page.is_visible('#movement-installation-customer'), 'campo Cliente visível na Instalação')
+    page.select_option('#movement-type', 'saida'); page.wait_for_timeout(300)
+
+    print(' histórico')
+    ok(not page.is_visible('.history-type-shortcuts'), 'botões de tipo repetidos foram removidos da tela (o filtro Tipo continua)')
+    ok(page.is_visible('#history-type'), 'filtro "Tipo" continua visível')
+    ok(page.is_visible('#history-search') and page.is_visible('#history-from') and page.is_visible('#history-to'), 'busca e datas visíveis')
+    h = page.evaluate("document.querySelector('.history-metrics').getBoundingClientRect().height")
+    ok(h <= 56, f'resumo vira uma faixa fina ({h:.0f}px)')
+    heads = [norm(t) for t in page.evaluate("[...document.querySelectorAll('.movement-history-table thead th')].map(t=>t.textContent)")]
+    ok(heads == ['Data / horário', 'Tipo', 'Produto', 'Quantidade', 'Detalhes', 'Ações'], f'tabela com 6 colunas ({heads})')
+    rows = page.evaluate("[...document.querySelectorAll('#movement-history tr.movement-history-row')].map(r=>r.children.length)")
+    ok(rows and all(n == 6 for n in rows), f'cada linha tem 6 células ({set(rows)})')
+    over = page.evaluate("(()=>{const w=document.querySelector('.movement-history-table-wrap');return w.scrollWidth-w.clientWidth})()")
+    ok(over <= 1, f'tabela cabe sem rolar para o lado ({over}px)')
+    btn = page.evaluate("(()=>{const w=document.querySelector('.movement-history-table-wrap').getBoundingClientRect();const b=document.querySelector('[data-history-expand]').getBoundingClientRect();return b.right<=w.right+1})()")
+    ok(btn, 'botão "Detalhes" aparece inteiro')
+    page.click('[data-history-expand]'); page.wait_for_timeout(300)
+    ok(page.is_visible('.movement-detail-row'), 'clicar em "Detalhes" abre a linha expandida')
+    ok(page.evaluate("document.querySelector('.movement-detail-row td').colSpan") == 6, 'linha expandida ocupa as 6 colunas')
+    # filtros continuam funcionando
+    page.fill('#history-search', 'zzzz-nao-existe'); page.wait_for_timeout(500)
+    ok('Nenhuma movimentação' in page.inner_text('#movement-history'), 'busca sem resultado mostra a mensagem')
+    page.fill('#history-search', ''); page.wait_for_timeout(500)
+    page.select_option('#history-type', 'entrada'); page.wait_for_timeout(500)
+    tipos = page.evaluate("[...document.querySelectorAll('#movement-history .movement-type')].map(e=>e.textContent.trim())")
+    ok(tipos and all('Entrada' in t for t in tipos), f'filtro Tipo = Entradas funciona ({set(tipos)})')
+    ok(page.evaluate('window.__writes.length') == 0, 'nenhuma escrita registrada')
+    ok(not errors, f'sem erros de JavaScript ({errors[:2]})')
+    b.close()
+finish()
