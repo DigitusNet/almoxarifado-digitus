@@ -73,9 +73,9 @@ const tool_loans = Array.from({ length: 30 }, (_, i) => ({
 }));
 
 const openLoanFixtures = [20, 5, 72].map((h, i) => ({
-  id: id('tl', 100 + i), serial_item_id: null, collaborator_id: id('c', 1), collaborator_name: 'Técnico Um',
+  id: id('tl', 100 + i), serial_item_id: i === 0 ? id('s', 2) : null, collaborator_id: id('c', 1), collaborator_name: 'Técnico Um',
   issued_at: ago(0.1), due_at: new Date(Date.now() + h * 3600 * 1000).toISOString(),
-  returned_at: null, loan_type: 'temporario', note: null, created_at: ago(0.1), updated_at: ago(0.1),
+  returned_at: null, loan_type: 'temporario', note: i === 0 ? 'Retirada para obra' : null, created_at: ago(0.1), updated_at: ago(0.1),
 }));
 const pendingUnitData = { 4: ['007136', '2227207004941', '00-EB-D8-54-2B-AC'], 5: ['007320', 'TG5241-AAA', '7C1CF1CA7EE7'], 6: ['007293', null, null],
   ...Object.fromEntries(Array.from({ length: 10 }, (_, i) => [20 + i, [`0080${i}0`, `SN-LOTE-${i}`, `AA-BB-CC-00-00-0${i}`]])) };

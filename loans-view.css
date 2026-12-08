@@ -1,0 +1,11 @@
+/* Empréstimos: só o que é específico da aba (o padrão de chips/lista/painel está em list-detail.css) */
+#loans #loan-status-filter{display:none}
+#loans .ui-chips{margin:12px 0 10px}
+#loans .ui-chip[data-tone="aberto"]{--chip-bg:#e0eefb;--chip-fg:#1a5a96}
+#loans .ui-chip[data-tone="hoje"]{--chip-bg:#fdf0d5;--chip-fg:#9a5b00}
+#loans .ui-chip[data-tone="atrasado"]{--chip-bg:#fcebeb;--chip-fg:#a32d2d}
+#loans .ui-chip[data-tone="devolvido"]{--chip-bg:#e3f4e8;--chip-fg:#1b6b35}
+#loans .loan-history-filters{margin:0 0 14px;padding:0;border:0;background:none}
+#loans .loan-history-panel>.table-wrap{max-height:calc(100vh - 470px);min-height:240px;overflow:auto}
+#loans .loan-history-panel td small{display:block;color:#6b8394}
+#loans .ui-detail-actions .primary{padding:9px 16px}

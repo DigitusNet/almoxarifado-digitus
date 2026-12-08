@@ -11,7 +11,7 @@ let receiptSubmitting = false;
 let movementOperationId = null;
 let movementBatch = [];
 let serialSelectedId = null, serialDetailToken = 0;
-let productSelectedId = null, clientLoanSelectedId = null;
+let productSelectedId = null, clientLoanSelectedId = null, loanSelectedId = null;
 let receiptOperationId = null;
 let currentUser = null;
 let inventoryDetailsSessionId = null;
@@ -2475,12 +2475,16 @@ function renderLoans() {
   $('#loan-page-label').textContent = `Página ${loanPager.page} de ${loanPageCount}`;
   $('#loan-prev-page').disabled = loanPager.page <= 1;
   $('#loan-next-page').disabled = loanPager.page >= loanPageCount;
+  if (filteredLoans.length === 1) loanSelectedId = filteredLoans[0].id;
+  else if (!state.toolLoans.some(loan => loan.id === loanSelectedId)) loanSelectedId = null;
   table.innerHTML = pageLoans.map(loan => {
     const item = state.serialItems.find(entry => entry.id === loan.serial_item_id), itemProduct = item && product(item.product_id);
-    const currentStatus = loanStatus(loan), issuer = loan.issued_by_name || state.users.find(user => user.id === loan.issued_by)?.name || 'Não informado';
-    const returner = loan.returned_by_name || state.users.find(user => user.id === loan.returned_by)?.name || '—';
-    return `<tr><td><b>${esc(itemProduct?.name || 'Item')}</b><small>Patrimônio: ${esc(item?.asset_tag || '—')} · Serial: ${esc(item?.serial_number || '—')}</small></td><td>${esc(loan.collaborator_name || '—')}</td><td>${date(loan.issued_at)}</td><td>${loan.due_at ? date(loan.due_at) : 'Prazo não informado'}</td><td>${loan.returned_at ? date(loan.returned_at) : '—'}</td><td><span class="badge ${currentStatus.badge}">${esc(currentStatus.label)}</span>${currentStatus.hint ? `<small class="pending-hint">${esc(currentStatus.hint)}</small>` : ''}</td><td><small>${loan.note ? `Retirada: ${esc(loan.note)}<br>` : ''}${loan.return_note ? `Devolução: ${esc(loan.return_note)}<br>` : ''}Registrado por: ${esc(issuer)}${loan.returned_at ? `<br>Devolvido por: ${esc(returner)}` : ''}</small></td><td><div class="table-actions"><button class="text-button" data-loan-item-history="${item?.id || ''}">Histórico</button><button class="secondary-button" data-print-loan="${loan.id}">Termo</button>${!loan.returned_at ? `<button class="primary small-primary" data-return-loan="${loan.id}">Registrar devolução</button>` : ''}</div></td></tr>`;
-  }).join('') || '<tr><td colspan="8" class="empty">Nenhum empréstimo encontrado para os filtros selecionados.</td></tr>';
+    const currentStatus = loanStatus(loan);
+    return `<tr data-loan-row="${esc(loan.id)}"${loan.id === loanSelectedId ? ' class="selected"' : ''}><td class="serial-ident"><b>${esc(itemProduct?.name || 'Item')}</b><small>Patrimônio: ${esc(item?.asset_tag || '—')} · Serial: ${esc(item?.serial_number || '—')}</small></td><td>${esc(loan.collaborator_name || '—')}</td><td>${loan.returned_at ? `Devolvido em ${date(loan.returned_at)}` : loan.due_at ? date(loan.due_at) : 'Prazo não informado'}</td><td><span class="badge ${currentStatus.badge}">${esc(currentStatus.label)}</span>${currentStatus.hint ? `<small class="pending-hint">${esc(currentStatus.hint)}</small>` : ''}</td></tr>`;
+  }).join('') || '<tr><td colspan="4" class="empty">Nenhum empréstimo encontrado para os filtros selecionados.</td></tr>';
+  const chipCounts = { aberto: activeLoans.filter(loan => !['hoje', 'atrasado'].includes(loanStatus(loan).key)).length, hoje: todayLoans.length, atrasado: overdueLoans.length, devolvido: returnedLoans.length };
+  document.querySelectorAll('[data-loan-count]').forEach(node => { node.textContent = chipCounts[node.dataset.loanCount] ?? 0; });
+  document.querySelectorAll('[data-loan-chip]').forEach(chip => chip.classList.toggle('active', chip.dataset.loanChip === statusFilter));
 
   const loanableItems = state.serialItems.filter(item => item.status === 'disponivel' && isLoanEquipment(item));
   loanItem.innerHTML = loanableItems.map(item => {
@@ -2488,15 +2492,33 @@ function renderLoans() {
     return `<option value="${item.id}">${esc(itemProduct?.name || 'Item')} · Patrimônio: ${esc(item.asset_tag || 'não informado')}</option>`;
   }).join('');
   $('#loan-collaborator').innerHTML = '<option value="">Selecione</option>' + state.collaborators.filter(item => item.active).map(item => `<option value="${item.id}">${esc(item.name)}</option>`).join('');
-  document.querySelectorAll('[data-return-loan]').forEach(button => button.onclick = () => openLoanReturn(button.dataset.returnLoan));
-  document.querySelectorAll('[data-print-loan]').forEach(button => button.onclick = () => printLoanTerm(button.dataset.printLoan));
-  document.querySelectorAll('[data-loan-item-history]').forEach(button => button.onclick = () => {
-    const item = state.serialItems.find(entry => entry.id === button.dataset.loanItemHistory);
-    $('#loan-search').value = item?.asset_tag || item?.serial_number || '';
+  renderLoanDetail();
+  updateLoanItemDetails();
+}
+
+function renderLoanDetail() {
+  const box = $('#loan-detail');
+  if (!box) return;
+  const loan = state.toolLoans.find(entry => entry.id === loanSelectedId);
+  if (!loan) {
+    box.innerHTML = '<div class="ui-detail-empty"><b>Nenhum empréstimo selecionado</b><p>Clique em um empréstimo da lista para ver os detalhes, registrar a devolução ou imprimir o termo.</p></div>';
+    return;
+  }
+  const item = state.serialItems.find(entry => entry.id === loan.serial_item_id), itemProduct = item && product(item.product_id);
+  const currentStatus = loanStatus(loan), issuer = loan.issued_by_name || state.users.find(user => user.id === loan.issued_by)?.name || 'Não informado';
+  const returner = loan.returned_by_name || state.users.find(user => user.id === loan.returned_by)?.name || '';
+  const field = (label, value) => value ? `<dt>${label}</dt><dd>${esc(value)}</dd>` : '';
+  box.innerHTML = `<div class="ui-detail-head"><div><h3>${esc(itemProduct?.name || 'Item')}</h3><p>${esc(loan.collaborator_name || '—')}</p></div><span class="badge ${currentStatus.badge}">${esc(currentStatus.label)}</span></div>`
+    + `<dl class="ui-detail-fields">${field('Situação', currentStatus.hint)}${field('Patrimônio', item?.asset_tag)}${field('Serial', item?.serial_number)}${field('Técnico', loan.collaborator_name)}${field('Retirada', date(loan.issued_at))}${field('Prazo', loan.due_at ? date(loan.due_at) : 'Prazo não informado')}${loan.returned_at ? field('Devolução', date(loan.returned_at)) : ''}${field('Obs. da retirada', loan.note)}${field('Obs. da devolução', loan.return_note)}${field('Registrado por', issuer)}${field('Devolvido por', loan.returned_at ? returner : '')}</dl>`
+    + `<div class="ui-detail-actions">${!loan.returned_at ? `<button class="primary" type="button" data-return-loan="${esc(loan.id)}">Registrar devolução</button>` : ''}<button class="secondary-button" type="button" data-print-loan="${esc(loan.id)}">Imprimir termo</button>${item?.id ? `<button class="secondary-button" type="button" data-loan-item-history="${esc(item.id)}">Ver histórico do item</button>` : ''}</div>`;
+  box.querySelectorAll('[data-return-loan]').forEach(button => button.onclick = () => openLoanReturn(button.dataset.returnLoan));
+  box.querySelectorAll('[data-print-loan]').forEach(button => button.onclick = () => printLoanTerm(button.dataset.printLoan));
+  box.querySelectorAll('[data-loan-item-history]').forEach(button => button.onclick = () => {
+    const unit = state.serialItems.find(entry => entry.id === button.dataset.loanItemHistory);
+    $('#loan-search').value = unit?.asset_tag || unit?.serial_number || '';
     $('#loan-status-filter').value = '';
     renderLoans();
   });
-  updateLoanItemDetails();
 }
 
 function setClientLoanError(message = '') {
@@ -3758,6 +3780,8 @@ $('#serials-table').onclick = event => {
 };
 $('#lab-search').oninput = debounce(renderLaboratory);
 document.querySelectorAll('#loan-search, #loan-status-filter, #loan-technician-filter, #loan-equipment-filter, #loan-period-from, #loan-period-to').forEach(input => input.addEventListener(input.tagName === 'INPUT' ? 'input' : 'change', renderLoans));
+$('#loans-table').onclick = event => { const row = event.target.closest('[data-loan-row]'); if (!row) return; loanSelectedId = row.dataset.loanRow; document.querySelectorAll('#loans-table tr').forEach(item => item.classList.toggle('selected', item === row)); renderLoanDetail(); };
+document.querySelectorAll('[data-loan-chip]').forEach(chip => chip.onclick = () => { $('#loan-status-filter').value = chip.dataset.loanChip; renderLoans(); });
 document.querySelectorAll('[data-loan-card-filter]').forEach(button => button.onclick = () => { $('#loan-status-filter').value = button.dataset.loanCardFilter; renderLoans(); });
 $('#clear-loan-filters').onclick = () => { $('#loan-search').value = ''; $('#loan-status-filter').value = ''; $('#loan-technician-filter').value = ''; $('#loan-equipment-filter').value = ''; $('#loan-period-from').value = ''; $('#loan-period-to').value = ''; renderLoans(); };
 $('#loan-page-size').onchange = () => { loanPager.page = 1; renderLoans(); };
