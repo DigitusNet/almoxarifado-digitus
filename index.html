@@ -22,6 +22,7 @@
     <link rel="stylesheet" href="products-view.css" />
     <link rel="stylesheet" href="client-loans-view.css" />
     <link rel="stylesheet" href="loans-view.css" />
+    <link rel="stylesheet" href="epis-view.css" />
     <link rel="stylesheet" href="ui-standard.css" />
     <link rel="stylesheet" href="pro-ui.css" />
   </head>
@@ -130,9 +131,12 @@
         </section>
 
         <section id="epis" class="view" hidden>
-          <div class="toolbar epi-toolbar"><div><p class="muted">Cadastre e acompanhe os EPIs, os Certificados de Aprovação (CA) e as entregas aos colaboradores.</p></div><div class="toolbar-actions"><select id="epi-status-filter" aria-label="Filtrar EPIs"><option value="">Todos os EPIs</option><option value="ca">CA em atenção</option><option value="expired">CA vencido</option></select><button class="primary" id="add-epi" data-manager-only hidden>+ Cadastrar EPI</button></div></div>
+          <div class="toolbar toolbar-actions-only"><button class="primary" id="add-epi" data-manager-only hidden>+ Cadastrar EPI</button></div>
+          <p class="registry-intro">Cadastre e acompanhe os EPIs, os Certificados de Aprovação (CA) e as entregas aos colaboradores.</p>
           <div class="epi-metrics"><article class="metric"><span>EPIs cadastrados</span><strong id="epi-items-count">0</strong><small>Modelos ativos</small></article><article class="metric"><span>Unidades em estoque</span><strong id="epi-stock-count">0</strong><small>Disponíveis no almoxarifado</small></article><article class="metric warning"><span>CA em atenção</span><strong id="epi-ca-attention-count">0</strong><small>Vence em até 30 dias ou já venceu</small></article><article class="metric warning"><span>CA vencido</span><strong id="epi-ca-expired-count">0</strong><small>Precisam de regularização</small></article></div>
-          <section class="panel table-panel"><div class="panel-heading"><h2>EPIs cadastrados</h2><small class="muted">Use “Entregar” para registrar a saída do EPI para um colaborador.</small></div><div class="table-wrap"><table><thead><tr><th>EPI</th><th>Código</th><th>Número do CA</th><th>Validade do CA</th><th>Estoque</th><th>Situação</th><th>Ações</th></tr></thead><tbody id="epis-table"></tbody></table></div></section>
+          <div id="epi-chips" class="ui-chips" role="group" aria-label="Filtrar EPIs"></div>
+          <select id="epi-status-filter" aria-label="Filtrar EPIs"><option value="">Todos os EPIs</option><option value="ca">CA em atenção</option><option value="expired">CA vencido</option><option value="stock">Estoque baixo</option></select>
+          <div class="ui-layout"><section class="panel table-panel epis-panel ui-list-panel"><div class="table-wrap"><table><thead><tr><th>EPI</th><th>Estoque</th><th>CA</th></tr></thead><tbody id="epis-table"></tbody></table></div></section><aside class="panel ui-detail" id="epi-detail" aria-live="polite"></aside></div>
           <section class="panel table-panel epi-deliveries-panel"><div class="panel-heading"><h2>Últimas entregas de EPI</h2></div><div class="table-wrap"><table><thead><tr><th>Data</th><th>EPI</th><th>Quantidade</th><th>Colaborador / destino</th></tr></thead><tbody id="epi-deliveries-table"></tbody></table></div></section>
         </section>
 

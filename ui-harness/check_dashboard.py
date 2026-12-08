@@ -14,7 +14,7 @@ with sync_playwright() as p:
 
     ok(page.evaluate("document.querySelector('#dashboard-value-card')?.hidden === false"), 'card de valor visível para admin')
     note = page.evaluate("document.getElementById('dashboard-value-note')?.textContent.trim() || ''")
-    ok(note == 'Baseado em 5 de 12 itens com custo cadastrado', f'nota do valor ({note!r})')
+    ok(note == 'Baseado em 6 de 13 itens com custo cadastrado', f'nota do valor ({note!r})')
     ok(page.evaluate("!!document.querySelector('#dashboard-value-card #dashboard-value-note')"), 'nota fica dentro do card de valor')
     expected = page.evaluate("""(async () => {
       const { fixtures } = await import('/ui-harness/fixtures.js');
