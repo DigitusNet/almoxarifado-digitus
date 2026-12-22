@@ -281,6 +281,7 @@ async function prepareActiveView() {
         .then(() => { pendingUnitsLoadedOnce = true; if (sequence === viewReadSequence) renderDashboardOperations(); })
         .catch(error => console.warn('Identificação das pendências indisponível.', error));
     }
+    if (id === 'client-loans') $('#client-loan-waiting').hidden = false;
     if (id === 'client-loans') await Promise.all([loadClientLoanLocations().then(renderClientLoans), loadClientLoanMetrics(), loadClientLoansPage(), renderClientLoanWaiting()]);
     ready = true;
   } catch (error) {
