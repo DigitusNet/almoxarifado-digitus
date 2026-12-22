@@ -130,3 +130,4 @@ main.dashboard-mode #dashboard .dashboard-loan-alert,#dashboard .dashboard-alert
 main.dashboard-mode #dashboard .dashboard-operations{height:auto;min-height:0;flex:none;grid-template-rows:auto auto}
 #dashboard .dashboard-operations .dashboard-pending-panel{height:auto;min-height:0;max-height:none}
 #dashboard .dashboard-pending-panel .table-wrap{flex:none;overflow-x:auto;overflow-y:visible}
+main.dashboard-mode{height:auto;min-height:100vh}
