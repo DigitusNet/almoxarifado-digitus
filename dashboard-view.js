@@ -1,13 +1,19 @@
 // Presentation only: no persistence or stock operations.
-export function pendingPage(rows, { technician='', status='', search='', page=1 }={}, product, deadline, identify=()=>[]) {
+export function pendingPage(rows, { technician='', status='', search='', page=1, size=8 }={}, product, deadline, identify=()=>[]) {
   const normalized = text => String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR');
   const filtered = rows.filter(row => (!technician || row.technician_name === technician) && (!status || deadline(row).key === status) && normalized(`${product(row.product_id)?.name || ''} ${(identify(row) || []).map(unit => `${unit.asset_tag || ''} ${unit.serial_number || ''} ${unit.mac_address || ''}`).join(' ')}`).includes(normalized(search)))
     .sort((a,b) => (deadline(a).key !== 'overdue') - (deadline(b).key !== 'overdue') || (new Date(a.due_at).getTime() || Infinity) - (new Date(b.due_at).getTime() || Infinity) || String(a.id).localeCompare(String(b.id)));
-  const pages=Math.max(1,Math.ceil(filtered.length/8));
+  const pages=Math.max(1,Math.ceil(filtered.length/size));
   page=Math.max(1,Math.min(page,pages));
-  return { rows:filtered.slice((page-1)*8,page*8), total:filtered.length, pages, page };
+  return { rows:filtered.slice((page-1)*size,page*size), total:filtered.length, pages, page };
 }
-let controls, currentPage=1, context;
+let controls, currentPage=1, context, pageSize=8;
+// Quantas linhas cabem na área da lista (computador); no celular continua 8.
+function fitRows(wrap){
+  const head=wrap.querySelector('thead'), row=wrap.querySelector('tbody tr');
+  if(!wrap.clientHeight||!row||!window.matchMedia('(min-width:851px)').matches)return 8;
+  return Math.max(2,Math.min(8,Math.floor((wrap.clientHeight-head.offsetHeight)/row.offsetHeight)));
+}
 // Patrimônio das unidades vinculadas à pendência (só exibição).
 // units === null: ainda carregando; [] : pendência sem unidade identificada.
 const assets=(units,esc)=>{
@@ -37,6 +43,10 @@ export function renderPendingPanel(rows, loadStatus, helpers) {
     const footer=document.createElement('div'); footer.className='dashboard-pagination';
     footer.innerHTML='<span role="status" aria-live="polite"></span><div><button type="button" class="secondary-button" aria-label="Página anterior de pendências">Anterior</button><button type="button" class="secondary-button" aria-label="Próxima página de pendências">Próxima</button></div>';
     panel.append(footer);
+    new ResizeObserver(()=>requestAnimationFrame(()=>{
+      const size=fitRows(panel.querySelector('.table-wrap'));
+      if(size!==pageSize){pageSize=size;renderPendingPanel(context.rows,context.loadStatus,context.helpers);}
+    })).observe(panel.querySelector('.table-wrap'));
     const refresh=()=>renderPendingPanel(context.rows,context.loadStatus,context.helpers);
     controls.oninput=()=>{currentPage=1;refresh();};
     const buttons=footer.querySelectorAll('button');
@@ -52,7 +62,7 @@ export function renderPendingPanel(rows, loadStatus, helpers) {
   const options=[...new Set(rows.map(row=>row.technician_name).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
   const optionsHtml='<option value="">Todos os técnicos</option>'+options.map(name=>`<option value="${esc(name)}">${esc(name)}</option>`).join('');
   if(technician.innerHTML!==optionsHtml){technician.innerHTML=optionsHtml;technician.value=options.includes(selected)?selected:'';}
-  const result=pendingPage(rows,{technician:technician.value,status:controls.querySelectorAll('select')[1].value,search:controls.querySelector('input').value,page:currentPage},product,deadline,identify);
+  const result=pendingPage(rows,{technician:technician.value,status:controls.querySelectorAll('select')[1].value,search:controls.querySelector('input').value,page:currentPage,size:pageSize},product,deadline,identify);
   currentPage=result.page;
   // The panel follows the rendered page (up to eight rows), never the total dataset.
   const visibleRows = loadStatus === 'success' ? Math.max(1, result.rows.length) : 1;
@@ -61,6 +71,7 @@ export function renderPendingPanel(rows, loadStatus, helpers) {
   const footer=panel.querySelector('.dashboard-pagination');
   footer.querySelector('span').textContent=['loading','error'].includes(loadStatus)?'Aguardando dados':`${result.total} pendências · Página ${result.page} de ${result.pages}`;
   const buttons=footer.querySelectorAll('button');buttons[0].disabled=result.page===1||loadStatus!=='success';buttons[1].disabled=result.page===result.pages||loadStatus!=='success';
+  if(loadStatus==='success'&&result.rows.length){const size=fitRows(panel.querySelector('.table-wrap'));if(size!==pageSize){pageSize=size;renderPendingPanel(rows,loadStatus,helpers);}}
 }
 
 // Returns to the beginning of the existing, filtered list without selecting a record.
