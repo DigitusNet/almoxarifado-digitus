@@ -120,3 +120,8 @@ main.dashboard-mode #dashboard .dashboard-loan-alert,#dashboard .dashboard-alert
 #dashboard .dashboard-operation-panel:not(.dashboard-pending-panel) .dashboard-operation-heading{min-height:36px;padding:6px 16px}
 #dashboard .dashboard-operation-panel .empty{padding:8px 12px}
 }
+/* Pendências: painel somente de consulta, quatro colunas. */
+#dashboard .dashboard-pending-note{margin:0;padding:6px 20px;font-size:12px;color:#5d7187;background:#fff}
+#dashboard .dashboard-pending-panel th:nth-child(3),#dashboard .dashboard-pending-panel td:nth-child(3){text-align:left}
+#dashboard .dashboard-pending-panel td:nth-child(1){font-weight:500}
+#dashboard .dashboard-pending-panel td:nth-child(1) .pending-hint{display:inline;margin-left:8px}

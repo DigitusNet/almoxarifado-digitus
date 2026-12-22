@@ -8,15 +8,12 @@ export function pendingPage(rows, { technician='', status='', search='', page=1 
   return { rows:filtered.slice((page-1)*8,page*8), total:filtered.length, pages, page };
 }
 let controls, currentPage=1, context;
-// Patrimônio, serial e MAC das unidades vinculadas à pendência (só exibição).
+// Patrimônio das unidades vinculadas à pendência (só exibição).
 // units === null: ainda carregando; [] : pendência sem unidade identificada.
-const identification=(units,esc)=>{
+const assets=(units,esc)=>{
   if(units===null)return '<small class="pending-id">…</small>';
   if(!units.length)return '—';
-  return units.slice(0,3).map(unit=>{
-    const lines=[unit.asset_tag&&`Patrimônio: ${unit.asset_tag}`,unit.serial_number&&`Serial: ${unit.serial_number}`,unit.mac_address&&`MAC: ${unit.mac_address}`].filter(Boolean);
-    return `<span class="pending-unit">${lines.map(text=>`<small class="pending-id">${esc(text)}</small>`).join('')||'—'}</span>`;
-  }).join('')+(units.length>3?`<small class="pending-id">+${units.length-3} unidades</small>`:'');
+  return units.slice(0,3).map(unit=>`<span class="pending-unit">${esc(unit.asset_tag||'sem patrimônio')}</span>`).join('')+(units.length>3?`<small class="pending-id">+${units.length-3} unidades</small>`:'');
 };
 export function renderPendingPanel(rows, loadStatus, helpers) {
   context={rows,loadStatus,helpers};
@@ -45,7 +42,7 @@ export function renderPendingPanel(rows, loadStatus, helpers) {
     const buttons=footer.querySelectorAll('button');
     buttons[0].onclick=()=>{currentPage--;refresh();};buttons[1].onclick=()=>{currentPage++;refresh();};
   }
-  const {product,deadline,esc,date,quantity,open,identify}=helpers;
+  const {product,deadline,esc,quantity,identify}=helpers;
   for(const key of ['overdue','warning']) panel.querySelector(`[data-deadline-total="${key}"]`).textContent=loadStatus==='success'?rows.filter(row=>deadline(row).key===key).length:'—';
   for(const id of ['dashboard-overdue-loans-table','dashboard-expiring-table']){
     const table=document.getElementById(id);
@@ -60,8 +57,7 @@ export function renderPendingPanel(rows, loadStatus, helpers) {
   // The panel follows the rendered page (up to eight rows), never the total dataset.
   const visibleRows = loadStatus === 'success' ? Math.max(1, result.rows.length) : 1;
   panel.style.setProperty('--pending-visible-rows', visibleRows);
-  body.innerHTML=loadStatus==='loading'?'<tr><td colspan="8" class="empty">Carregando pendências…</td></tr>':loadStatus==='error'?'<tr><td colspan="8" class="empty">Não foi possível carregar as pendências.</td></tr>':result.rows.map(item=>{const state=deadline(item);return `<tr class="deadline-${state.key}"><td>${esc(item.technician_name)}</td><td>${esc(product(item.product_id)?.name||'Material')}</td><td>${identification(identify(item),esc)}</td><td>${quantity(item.quantity)}</td><td>${date(item.withdrawn_at)}</td><td>${date(item.due_at)}</td><td><span class="pending-status ${state.key}">${state.label}</span>${state.hint?`<small class="pending-hint">${esc(state.hint)}</small>`:''}</td><td><button type="button" class="secondary-button" data-view-pending="${esc(item.id)}">Ver</button></td></tr>`;}).join('')||'<tr><td colspan="8" class="empty">Nenhuma pendência para os filtros selecionados.</td></tr>';
-  body.querySelectorAll('[data-view-pending]').forEach(button=>button.onclick=()=>open(button.dataset.viewPending));
+  body.innerHTML=loadStatus==='loading'?'<tr><td colspan="4" class="empty">Carregando pendências…</td></tr>':loadStatus==='error'?'<tr><td colspan="4" class="empty">Não foi possível carregar as pendências.</td></tr>':result.rows.map(item=>{const state=deadline(item);return `<tr class="deadline-${state.key}"><td><span class="pending-status ${state.key}">${state.label}</span><small class="pending-hint">${item.withdrawal_purpose==='instalacao'?'Aguardando instalação':'Com técnico'}</small></td><td>${assets(identify(item),esc)}</td><td>${esc(product(item.product_id)?.name||'Material')}${Number(item.quantity)>1?` <small class="pending-id">Qtd. ${quantity(item.quantity)}</small>`:''}</td><td>${esc(item.technician_name)}</td></tr>`;}).join('')||'<tr><td colspan="4" class="empty">Nenhuma pendência para os filtros selecionados.</td></tr>';
   const footer=panel.querySelector('.dashboard-pagination');
   footer.querySelector('span').textContent=['loading','error'].includes(loadStatus)?'Aguardando dados':`${result.total} pendências · Página ${result.page} de ${result.pages}`;
   const buttons=footer.querySelectorAll('button');buttons[0].disabled=result.page===1||loadStatus!=='success';buttons[1].disabled=result.page===result.pages||loadStatus!=='success';

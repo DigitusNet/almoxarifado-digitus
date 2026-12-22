@@ -6,9 +6,43 @@
 #client-loans .ui-chip[data-tone="encerrado"]{--chip-bg:#e3f4e8;--chip-fg:#1b6b35}
 #client-loans .client-loans-filters{display:grid;grid-template-columns:minmax(300px,1fr) minmax(170px,.4fr) minmax(190px,.45fr) auto;gap:10px;align-items:center;margin:0 0 14px;padding:0;border:0;background:none}
 #client-loans .client-loans-filters .client-loans-list-search{min-width:0}
+@media(max-width:700px){
+  #client-loans .client-loans-filters{grid-template-columns:minmax(0,1fr)}
+  #client-loans .client-loans-filters>*{grid-column:1;min-width:0}
+}
 #client-loans .client-loans-filters input,#client-loans .client-loans-filters select{width:100%;height:40px;box-sizing:border-box;border:1px solid #d5e3ea;border-radius:8px;background:#fff;font:500 13.5px 'DM Sans',sans-serif}
 #client-loans .client-loans-panel>.table-wrap{max-height:calc(100vh - 470px);min-height:240px;overflow:auto}
 #client-loans .client-loans-panel .client-loan-pagination{border-top:1px solid #e3edf2}
 #client-loans .client-loans-panel td small{display:block;color:#6b8394}
 #client-loans .ui-detail-actions .primary{padding:9px 16px}
 .view .client-loans-overview .client-loan-metric.accent{--tone:#5340b0}
+#client-loans .client-loan-metric[data-client-loan-waiting]{cursor:pointer}
+#client-loans [data-client-loan-card-filter]:focus-visible,#client-loans [data-client-loan-waiting]:focus-visible,#client-loans-table tr:focus-visible{outline:2px solid #29668a;outline-offset:-2px}
+.client-loan-identification{margin:0 0 12px;padding:8px 10px;border-radius:8px;background:#eef5fa;color:#163c57;font:700 13px/1.4 'DM Sans',sans-serif;overflow-wrap:anywhere}
+#client-loan-read-details>.client-loan-identification{grid-column:1/-1}
+#client-loans .client-loan-waiting{margin:12px 0;padding:14px 16px;border:1px solid #d7e4ea;border-radius:10px;background:#fff}
+#client-loans .client-loan-waiting .client-loan-waiting-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+#client-loans .client-loan-waiting h3{margin:0;color:#163c57;font-size:15px}
+#client-loans .client-loan-waiting .table-wrap{max-height:260px;overflow:auto}
+#client-loans .client-loan-waiting td small{display:block;color:#6b8394}
+/* Notebook (1366x768, 1280x720): cabeçalho e indicadores compactos; ficha com rolagem própria. */
+@media(min-width:1101px){
+  #client-loans .ui-detail{max-height:calc(100vh - 100px);overflow:auto}
+}
+@media(min-width:1101px) and (max-height:850px){
+  #client-loans .client-loans-page-header>div:first-child{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+  #client-loans #open-installed-review{margin:0}
+  #client-loans .client-loans-description{max-width:380px;font-size:13px}
+  #client-loans .ui-detail{padding:14px}
+  #client-loans .ui-detail-head h3{font-size:16px}
+  #client-loans .ui-detail-head,#client-loans .client-loan-identification{margin-bottom:8px}
+  #client-loans .client-loans-overview{grid-template-columns:repeat(5,minmax(0,1fr));margin-block:8px}
+  #client-loans .client-loan-metric{min-height:0;padding:8px 12px}
+  #client-loans .client-loan-metric strong{font-size:22px;margin:2px 0 0}
+  #client-loans .client-loan-metric small{display:none}
+  #client-loans .ui-chips{margin:8px 0}
+  #client-loans .client-loans-filters{grid-template-columns:minmax(260px,1fr) minmax(160px,.4fr) minmax(180px,.45fr) auto;margin-bottom:8px}
+  #client-loans .client-loans-panel>.table-wrap{max-height:calc(100vh - 330px)}
+}
+.client-loan-waiting-actions .secondary-button{margin:2px 8px 2px 0}
+#client-loan-waiting .table-wrap+.client-loan-waiting-head{margin-top:24px}

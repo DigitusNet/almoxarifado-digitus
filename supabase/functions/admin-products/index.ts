@@ -45,6 +45,9 @@ Deno.serve(async (request) => {
       try { id = (await request.json()).id || null; } catch { /* body is optional */ }
     }
     if (!token || !id) return response({ error: 'Dados inválidos.' }, 400);
+    if (typeof id !== 'string' || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)) {
+      return response({ error: 'Identificador de produto inválido.' }, 400);
+    }
 
     const sessionClient = createClient(url, anonKey, {
       global: { headers: { Authorization: `Bearer ${token}` } },
@@ -61,17 +64,45 @@ Deno.serve(async (request) => {
       return response({ error: 'Apenas administradores podem remover produtos.' }, 403);
     }
 
-    const { data, error: archiveError } = await sessionClient
-      .rpc('delete_or_archive_product', { p_product_id: id });
-    if (archiveError) throw archiveError;
-
-    if (data?.action === 'deleted' && data.image_path) {
-      const admin = createClient(url, serviceKey);
-      const { error: imageError } = await admin.storage.from('product-images').remove([data.image_path]);
-      if (imageError) console.warn('Não foi possível remover a foto do produto:', imageError.message);
+    const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const sid = JSON.parse(atob(payload.padEnd(Math.ceil(payload.length / 4) * 4, '='))).session_id;
+    if (!sid) return response({ error: 'Sessão inválida.' }, 401);
+    const worker = crypto.randomUUID();
+    const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
+    async function step(p_step: 'begin' | 'pause' | 'finish') {
+      const { data, error } = await admin.rpc('qa_product_step', {
+        p_product: id, p_actor: user!.id, p_session: sid, p_worker: worker, p_step,
+      });
+      if (error || !data) throw new Error('Não foi possível confirmar a operação.');
+      return data;
     }
+    const op = await step('begin');
+    if (op.action) return response(op);
+    if (op.state === 'missing') return response({ error: 'Produto não encontrado.' }, 404);
+    if (op.state === 'stale') return response({ error: 'Sessão anterior à manutenção.' }, 401);
+    if (op.state === 'closed') return response({ error: 'Manutenção em andamento.' }, 503);
+    if (op.state !== 'image') return response({ error: 'Produto em uso ou com operação pendente.' }, 409);
 
-    return response(data || { action: 'deleted' });
+    try {
+      const storage = createClient(url, serviceKey, {
+        global: { headers: { 'x-digitus-ticket': op.ticket } },
+        auth: { persistSession: false },
+      }).storage.from('product-images');
+      if (op.present) {
+        const { data, error } = await storage.remove([op.path]);
+        if (error || !data?.some(file => file.name === op.path)) throw new Error('Remoção não confirmada.');
+      }
+      const { data: files, error } = await storage.list('products', { search: op.path.slice(9) });
+      if (error || !files || files.some(file => 'products/' + file.name === op.path)) {
+        throw new Error('Imagem ainda presente.');
+      }
+      const result = await step('finish');
+      if (result.action !== 'deleted') throw new Error('Finalização pendente.');
+      return response(result);
+    } catch {
+      await step('pause').catch(() => null);
+      return response({ error: 'Exclusão pendente. Retome pelo mesmo produto.', operation_id: op.ticket }, 503);
+    }
   } catch (caught) {
     const message = caught instanceof Error ? caught.message : 'Não foi possível remover o produto.';
     return response({ error: message }, 500);

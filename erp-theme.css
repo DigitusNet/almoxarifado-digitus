@@ -330,3 +330,20 @@ dialog#client-loan-dialog{width:min(760px,calc(100vw - 28px));max-width:calc(100
 .movement-deadline-section{display:grid;width:100%;min-width:0;gap:10px;padding:12px;border:1px solid #cbdfe9;border-radius:5px;background:#f4f9fc;overflow:hidden}.movement-deadline-section[hidden]{display:none}.movement-deadline-section h3{margin:0;color:var(--erp-blue);font-size:13px}.movement-deadline-section .split{grid-template-columns:1fr}.movement-deadline-section label,.movement-deadline-section input{min-width:0}.deadline-shortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.deadline-shortcuts button{min-width:0;padding:7px 5px;border:1px solid #aac9da;border-radius:4px;background:#fff;color:var(--erp-blue);font:700 11px 'DM Sans',sans-serif;cursor:pointer}.deadline-shortcuts button:hover{background:var(--erp-blue-soft)}.pending-details{display:grid;gap:7px;padding:12px;border:1px solid #d6e4ec;border-radius:5px;background:#f7fafc;color:#29465e;font-size:12px}.pending-details b{font-size:14px}.pending-status{white-space:nowrap;font-weight:800}.pending-status.ok{color:#168255}.pending-status.warning{color:#c47a13}.pending-status.overdue{color:#c83e47}.pending-status.done{color:#718293}
 .pending-identifiers{display:grid;grid-template-columns:1fr;gap:8px}
 .movement-serial-units{display:grid;gap:10px}.movement-serial-units[hidden]{display:none}.movement-unit-row{display:grid;gap:8px;padding:10px;border:1px solid #d4e3eb;border-radius:5px;background:#fff}.movement-unit-row h4{margin:0;color:#29668a;font-size:12px}.movement-unit-fields{display:grid;grid-template-columns:1fr;gap:8px}.movement-unit-fields label,.movement-unit-fields input{min-width:0}.pending-action-fields{display:grid;gap:10px}.pending-action-fields[hidden]{display:none}dialog#technician-pending-dialog{width:min(600px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto}
+
+#client-loans .client-loans-overview{grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+dialog#client-loan-edit-dialog{width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto}
+.client-loan-edit-card{display:grid;gap:13px}
+.client-loan-edit-card label{display:grid;gap:6px}
+.client-loan-edit-card .client-loan-dialog-actions{padding:8px 0 0}
+dialog#client-loan-match-dialog{width:min(680px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto}
+#client-loan-match-results{display:grid;gap:8px;max-height:330px;overflow:auto}
+.client-loan-match-option{display:flex!important;grid-template-columns:none!important;align-items:flex-start;gap:10px!important;padding:10px;border:1px solid #d7e4ec;border-radius:5px;background:#f7fafc}
+.client-loan-match-option input,.client-loan-no-unit-choice input{width:auto;flex:none;margin-top:3px}
+.client-loan-match-option span,.client-loan-match-option small{display:block}
+.client-loan-match-option small{margin-top:4px;color:#526f83;overflow-wrap:anywhere}
+.client-loan-no-unit-choice{display:flex!important;grid-template-columns:none!important;align-items:center;gap:8px!important;margin-top:10px}
+#withdrawal-purpose-field[hidden]{display:none!important}
+#client-loan-original-fields:not([hidden]){display:grid;gap:10px;margin-top:10px}
+@media(max-width:1250px){#client-loans .client-loans-overview{grid-template-columns:repeat(3,minmax(0,1fr))}#client-loans .client-loans-filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){#client-loans .client-loans-overview{grid-template-columns:repeat(2,minmax(0,1fr))}#client-loans .client-loans-filters{grid-template-columns:1fr}#client-loans .client-loan-metric{min-height:82px;padding:12px}}

@@ -44,3 +44,15 @@
 
 /* Botões de ação do topo nunca quebram em duas linhas */
 .view .toolbar-actions button{white-space:nowrap}
+
+/* Comodatos: no layout empilhado o cabeçalho não tem espaço ao lado do título;
+   a margem negativa fazia o botão cobrir o texto e a regularização. */
+@media(max-width:850px){
+  .view .client-loans-page-header>.client-loans-header-actions{align-self:stretch;margin-top:0}
+}
+
+/* Prévia da importação: a coluna da grade crescia além da janela e cortava o conteúdo. */
+#client-loan-import-dialog #client-loan-import-form,
+#client-loan-import-dialog #client-loan-excel-preview label{grid-template-columns:minmax(0,1fr)}
+#client-loan-import-dialog #client-loan-import-form>*{min-width:0}
+#client-loan-import-dialog #client-loan-excel-filter{width:100%;min-width:0}

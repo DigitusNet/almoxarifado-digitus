@@ -14,13 +14,25 @@ let serialSelectedId = null, serialDetailToken = 0;
 let productSelectedId = null, clientLoanSelectedId = null, loanSelectedId = null, epiSelectedId = null;
 let receiptOperationId = null;
 let currentUser = null;
+document.querySelector('#open-installed-review').onclick = async () => {
+  const admin = () => currentUser?.role === 'admin';
+  if (!admin()) return;
+  try {
+    const { openReview } = await import('./installed-review.js');
+    openReview(document.querySelector('#installed-review'), selectAllPages, admin, esc,
+      params => supabase.rpc('regularize_installed_loan_v2', params),
+      () => Promise.all([loadClientLoansPage(), loadClientLoanMetrics()]));
+  } catch {
+    alert('Não foi possível abrir a regularização. A lista de comodatos continua disponível.');
+  }
+};
 let inventoryDetailsSessionId = null;
 let inventoryDetailsFilter = 'all';
 let pendingInventoryEdit = null;
 let clientLoanPage = 1;
 const clientLoanPageSize = 50;
 let clientLoanTotal = 0;
-let clientLoanMetrics = { active:0, returned:0, pending:0 };
+let clientLoanMetrics = { active:0, returned:0, pending:0, total:0 };
 let clientLoanAvailableTotal = null;
 let clientLoanLocations = [];
 let clientLoanLoadSequence = 0;
@@ -269,7 +281,7 @@ async function prepareActiveView() {
         .then(() => { pendingUnitsLoadedOnce = true; if (sequence === viewReadSequence) renderDashboardOperations(); })
         .catch(error => console.warn('Identificação das pendências indisponível.', error));
     }
-    if (id === 'client-loans') await Promise.all([loadClientLoanLocations().then(renderClientLoans), loadClientLoanMetrics(), loadClientLoansPage()]);
+    if (id === 'client-loans') await Promise.all([loadClientLoanLocations().then(renderClientLoans), loadClientLoanMetrics(), loadClientLoansPage(), renderClientLoanWaiting()]);
     ready = true;
   } catch (error) {
     console.error('[Leitura da aba]', error);
@@ -1366,7 +1378,7 @@ function renderDashboardOperations() {
   const unitsById = unitsLoaded ? new Map(state.serialItems.map(unit => [unit.id, unit])) : null;
   const linksByPending = unitsLoaded ? groupBy(state.technicianPendingItems, 'pending_id') : null;
   const identify = item => unitsLoaded ? (linksByPending.get(item.id) || []).map(link => unitsById.get(link.serial_item_id)).filter(Boolean) : null;
-  renderPendingPanel(openPendencies, pendenciesStatus, { product, deadline:pendingDeadlineState, esc, date, quantity, open:openTechnicianPending, identify });
+  renderPendingPanel(openPendencies, pendenciesStatus, { product, deadline:pendingDeadlineState, esc, quantity, identify });
   document.querySelectorAll('[data-dashboard-loan]').forEach(button => button.onclick = () => {
     view('loans');
     $('#loan-status-filter').value = 'atrasado';
@@ -1378,7 +1390,6 @@ function renderDashboardOperations() {
     view('receipts');
     openReceiptDetails(button.dataset.dashboardExpiry);
   });
-  document.querySelectorAll('[data-view-pending]').forEach(button => button.onclick = () => openTechnicianPending(button.dataset.viewPending));
   document.querySelectorAll('[data-close-reminder]').forEach(button => button.onclick = () => closeReminder(button.dataset.closeReminder));
 }
 
@@ -1675,9 +1686,47 @@ function updateTechnicianPendingAction() {
   $('#technician-pending-install-group').hidden = action !== 'utilizado';
   $('#technician-pending-technician-group').hidden = action !== 'transferir';
   $('#technician-pending-due-group').hidden = !['transferir','prorrogar'].includes(action);
+  updateTechnicianReturnFields();
 }
 
-async function openTechnicianPending(id) {
+let pendingInstallationOperation = null;
+
+// Mostra na própria confirmação como o registro ficará em Comodatos.
+let technicianPendingUnits = { links: 0, unit: null };
+function updateTechnicianPendingPreview() {
+  const { links, unit } = technicianPendingUnits;
+  const single = links === 1;
+  ['#technician-pending-topsapp', '#technician-pending-at'].forEach(selector => {
+    const label = $(selector).closest('label');
+    label.hidden = links === 0;
+    label.style.display = links === 0 ? 'none' : '';
+  });
+  $('#technician-pending-preview').textContent = single && unit
+    ? `Em Comodatos ficará: ${loanIdentification(unit.asset_tag, $('#technician-pending-topsapp').value, $('#technician-pending-customer').value)}`
+    : links === 0
+      ? 'Esta pendência não tem equipamento identificado: não gera comodato e não registra código TopSapp.'
+      : links > 1 ? 'Esta pendência tem várias unidades e precisa de revisão antes da instalação.' : 'Equipamento vinculado não localizado. Recarregue a tela.';
+}
+$('#technician-pending-customer').oninput = updateTechnicianPendingPreview;
+$('#technician-pending-topsapp').oninput = updateTechnicianPendingPreview;
+$('#technician-return-condition').onchange = updateTechnicianReturnFields;
+
+// Devolução de unidade não instalada exige a condição; materiais sem unidade não usam esses campos.
+let pendingReturnOperation = null;
+function updateTechnicianReturnFields() {
+  const show = $('#technician-pending-action').value === 'devolvido' && technicianPendingUnits.links > 0;
+  const condition = $('#technician-return-condition'), lab = $('#technician-return-lab');
+  const workshop = show && ['defeito','analise'].includes(condition.value);
+  $('#technician-return-group').hidden = !show;
+  condition.required = show;
+  lab.parentElement.hidden = !workshop;
+  lab.parentElement.style.display = workshop ? '' : 'none';
+  lab.disabled = !workshop;
+  lab.required = workshop;
+  $('#technician-return-impact').textContent = workshop ? 'O saldo só aumenta após aprovação na oficina.' : show && condition.value === 'bom' ? 'A unidade volta ao estoque central.' : '';
+}
+
+async function openTechnicianPending(id, initialAction = 'utilizado') {
   try { await ensureReadData(['serialItems', 'technicianPendingEvents', 'technicianPendingItems']); } catch (error) { return alert('Não foi possível carregar os detalhes da pendência. Tente novamente.'); }
   const item = state.technicianPendencies.find(entry => entry.id === id);
   if (!item) return;
@@ -1685,17 +1734,26 @@ async function openTechnicianPending(id) {
   $('#technician-pending-id').value = item.id;
   const action = $('#technician-pending-action');
   [...action.options].forEach(option => { option.disabled = false; });
-  action.value = 'utilizado';
+  action.value = initialAction;
   $('#technician-pending-technician').value = '';
   $('#technician-pending-due').value = localDateTimeInputValue(item.due_at);
   $('#technician-pending-note').value = '';
   $('#technician-pending-customer').value = item.installation_customer || '';
+  $('#technician-pending-topsapp').value = '';
+  $('#technician-pending-at').value = '';
   const linkedUnits = state.technicianPendingItems.filter(link => link.pending_id === item.id).map(link => state.serialItems.find(unit => unit.id === link.serial_item_id)).filter(Boolean);
   const identifiers = linkedUnits.map((unit, index) => `<span><b>Unidade ${index + 1}:</b> MAC ${esc(unit.mac_address || '—')} · Serial ${esc(unit.serial_number || '—')} · Patrimônio ${esc(unit.asset_tag || '—')}</span>`).join('');
+  const linkCount = state.technicianPendingItems.filter(link => link.pending_id === item.id).length;
+  technicianPendingUnits = { links: linkCount, unit: linkedUnits[0] || null };
+  action.querySelector('option[value="utilizado"]').textContent = linkCount ? 'Confirmar instalação no cliente' : 'Registrar utilização';
+  updateTechnicianPendingPreview();
   $('#technician-pending-details').innerHTML = `<b>${esc(product(item.product_id)?.name || 'Material')}</b><span>Quantidade: ${quantity(item.quantity)} · Técnico responsável: ${esc(item.technician_name)}</span><span>Retirada: ${date(item.withdrawn_at)} · Prazo: ${date(item.due_at)}</span><span class="pending-status ${deadline.key}">${deadline.label}</span>${identifiers}${item.note ? `<span>Observação: ${esc(item.note)}</span>` : ''}`;
   const events = state.technicianPendingEvents.filter(entry => entry.pending_id === item.id).sort((a,b) => new Date(b.occurred_at || b.created_at)-new Date(a.occurred_at || a.created_at));
   $('#technician-pending-events').innerHTML = events.map(event => `<div class="serial-history-item"><b>${esc({retirada:'Retirada',transferencia:'Repasse',prorrogacao:'Prorrogação',devolucao:'Devolução',utilizacao:'Instalação no cliente',termo_recebido:'Instalação no cliente'}[event.event_type] || event.event_type)}</b><small>${date(event.occurred_at || event.created_at)}${event.from_technician ? ` · De: ${esc(event.from_technician)}` : ''}${event.to_technician ? ` · Para: ${esc(event.to_technician)}` : ''}${event.customer_name ? ` · Cliente: ${esc(event.customer_name)}` : ''}${event.work_order ? ` · OS: ${esc(event.work_order)}` : ''}${event.previous_due_at ? ` · Prazo anterior: ${date(event.previous_due_at)}` : ''}${event.new_due_at ? ` · Novo prazo: ${date(event.new_due_at)}` : ''}${event.note ? ` · ${esc(event.note)}` : ''}</small></div>`).join('') || '<p class="empty">Nenhum evento registrado.</p>';
+  $('#technician-return-condition').value = '';
+  $('#technician-return-lab').innerHTML = '<option value="">Selecione a oficina</option>' + state.locations.filter(l => l.active && l.location_type === 'laboratorio').map(l => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join('');
   updateTechnicianPendingAction();
+  updateTechnicianReturnFields();
   $('#technician-pending-dialog').showModal();
 }
 
@@ -1706,27 +1764,58 @@ async function submitTechnicianPending(event) {
   const action = $('#technician-pending-action').value;
   const needsDue = ['transferir','prorrogar'].includes(action);
   const pendingId = $('#technician-pending-id').value;
+  const customerName = $('#technician-pending-customer').value.trim();
+  const topsappCode = $('#technician-pending-topsapp').value.trim();
   if (action === 'transferir' && !$('#technician-pending-technician').value.trim()) return alert('Informe o novo técnico.');
   if (needsDue && !$('#technician-pending-due').value) return alert('Informe o novo prazo.');
-  const label = {utilizado:'confirmar a instalação no cliente',devolvido:'devolver ao almoxarifado',transferir:'repassar para outro técnico',prorrogar:'prorrogar o prazo'}[action];
-  if (!(await askConfirm(`Confirma que deseja ${label}?`))) return;
+
   if (submitButton) { submitButton.disabled = true; submitButton.textContent = 'Processando…'; }
   try {
-    const result = action === 'utilizado'
-      ? await supabase.rpc('confirm_integrated_pending_installation', {
-        p_operation_id: crypto.randomUUID(), p_pending_id: pendingId,
-        p_customer_name: $('#technician-pending-customer').value.trim() || null,
-        p_note: $('#technician-pending-note').value.trim() || null
+    let tracked = false;
+    let returnUnits = false;
+    if (action === 'devolvido') {
+      const lookup = await supabase.from('technician_pending_items').select('serial_item_id', {count:'exact', head:true}).eq('pending_id', pendingId);
+      if (lookup.error || lookup.count == null) return alert('Não foi possível verificar as unidades da pendência. Tente novamente.');
+      returnUnits = lookup.count > 0;
+      if (returnUnits && !$('#technician-return-condition').value) return alert('Informe a condição na devolução.');
+      if (returnUnits && !$('#technician-return-lab').disabled && !$('#technician-return-lab').value) return alert('Selecione a oficina.');
+    }
+    if (action === 'utilizado') {
+      const lookup = await supabase.from('technician_pending_items').select('serial_item_id', {count:'exact', head:true}).eq('pending_id', pendingId);
+      if (lookup.error || lookup.count == null) return alert('Não foi possível verificar as unidades da pendência. Tente novamente.');
+      if (lookup.count > 1) return alert('Esta pendência possui várias unidades. Solicite revisão antes de instalar.');
+      tracked = lookup.count > 0;
+      if (tracked && (!customerName || !topsappCode)) return alert('Informe o nome e o código TopSapp do cliente.');
+    }
+    const label = {utilizado:tracked ? 'confirmar a instalação no cliente' : 'registrar a utilização',devolvido:'devolver ao almoxarifado',transferir:'repassar para outro técnico',prorrogar:'prorrogar o prazo'}[action];
+    if (!(await askConfirm(`Confirma que deseja ${label}?`))) return;
+    const note = $('#technician-pending-note').value.trim() || null;
+    const installedAt = tracked ? installationTimestamp('#technician-pending-at') : null;
+    if (tracked && !installedAt) return alert('Informe data e hora de instalação válidas, não futuras.');
+    const operationKey = JSON.stringify([pendingId, customerName, topsappCode, note, installedAt]);
+    if (tracked && pendingInstallationOperation?.key !== operationKey) pendingInstallationOperation = { key:operationKey, id:crypto.randomUUID() };
+    const returnPayload = returnUnits ? { p_pending_id:pendingId, p_condition:$('#technician-return-condition').value, p_lab_id:$('#technician-return-lab').disabled ? null : $('#technician-return-lab').value, p_note:note } : null;
+    if (returnPayload) pendingReturnOperation = clientLoanOperation(pendingReturnOperation, returnPayload);
+    const result = returnPayload
+      ? await supabase.rpc('return_uninstalled_pending_v2', { ...returnPayload, p_operation_id:pendingReturnOperation.id })
+      : action === 'utilizado' && tracked
+      ? await supabase.rpc('confirm_client_installation_v2', {
+        p_installed_at: installedAt, p_operation_id: pendingInstallationOperation.id, p_pending_id: pendingId,
+        p_customer_name: customerName, p_topsapp_code: topsappCode,
+        p_note: note
       })
       : await supabase.rpc('resolve_integrated_technician_pending', {
           p_pending_id: pendingId, p_action: action,
           p_technician: $('#technician-pending-technician').value.trim() || null,
           p_due_at: needsDue ? new Date($('#technician-pending-due').value).toISOString() : null,
-          p_customer_name: null, p_work_order: null, p_occurred_at: new Date().toISOString(),
+          p_customer_name: action === 'utilizado' ? customerName || null : null, p_work_order: null, p_occurred_at: new Date().toISOString(),
           p_note: $('#technician-pending-note').value.trim() || null
         });
     const { error } = result;
     if (error) return alert(error.message);
+    if (action === 'utilizado') pendingInstallationOperation = null;
+    if (returnPayload) pendingReturnOperation = null;
+    alert({ utilizado: tracked ? 'Instalação registrada com sucesso.' : 'Utilização registrada com sucesso.', devolvido: 'Devolução registrada com sucesso.', transferir: 'Repasse registrado com sucesso.', prorrogar: 'Novo prazo salvo com sucesso.' }[action]);
     $('#technician-pending-dialog').close();
     await load();
   } finally {
@@ -2353,7 +2442,17 @@ function populateSerialTransferOptions() {
   $('#transfer-lab').innerHTML = '<option value="">Selecione</option>' + state.locations.filter(item => item.active && item.location_type === 'laboratorio').map(item => `<option value="${item.id}">${esc(item.name)}</option>`).join('');
 }
 
-function openSerialTransfer(id) {
+// Unidade em pendência de técnico só é resolvida em Comodatos > Aguardando instalação.
+function hasOpenTechnicianPending(unit) {
+  if (!unit || !['com_colaborador', 'instalacao_termo_pendente'].includes(unit.status)) return false;
+  return state.technicianPendingItems.some(link => link.serial_item_id === unit.id
+    && state.technicianPendencies.some(p => p.id === link.pending_id && p.resolution === 'aberta'));
+}
+
+async function openSerialTransfer(id) {
+  try { await ensureReadData(['technicianPendingItems']); } catch (error) { return alert('Não foi possível verificar as pendências da unidade. Tente novamente.'); }
+  if (state.loadStatus.technicianPendencies !== 'success') return alert('Não foi possível verificar as pendências da unidade. Tente novamente.');
+  if (hasOpenTechnicianPending(state.serialItems.find(entry => entry.id === id))) return alert('Esta unidade está em pendência de técnico. Resolva em Comodatos > Aguardando instalação.');
   const item = state.serialItems.find(entry => entry.id === id), itemProduct = item && product(item.product_id);
   if (!item) return;
   $('#serial-transfer-form').reset();
@@ -2376,6 +2475,7 @@ function updateSerialTransferForm() {
   $('#transfer-collaborator').required = false;
   $('#transfer-vehicle').required = false;
   $('#transfer-customer').required = false;
+  $('#transfer-topsapp').required = false;
   $('#transfer-lab').required = false;
   const messages = {
     colaborador: 'A unidade sairá do almoxarifado e ficará vinculada ao colaborador selecionado.',
@@ -2387,7 +2487,7 @@ function updateSerialTransferForm() {
   };
   if (action === 'colaborador') { groups.collaborator.hidden = false; $('#transfer-collaborator').required = true; }
   if (action === 'veiculo') { groups.vehicle.hidden = false; $('#transfer-vehicle').required = true; }
-  if (action === 'instalar') { groups.customer.hidden = false; $('#transfer-customer').required = true; }
+  if (action === 'instalar') { groups.customer.hidden = false; $('#transfer-customer').required = true; $('#transfer-topsapp').required = true; }
   if (action === 'laboratorio') { groups.lab.hidden = false; $('#transfer-lab').required = true; }
   $('#transfer-help').textContent = messages[action];
 }
@@ -2400,7 +2500,6 @@ async function openSerialHistory(id) {
     item.receipt_id ? supabase.from('receipts').select('*').eq('id', item.receipt_id).maybeSingle() : Promise.resolve({ data:null, error:null })
   ]);
   if (historyResult.error || receiptResult.error) return alert('Não foi possível carregar o histórico da unidade. Tente novamente.');
-  $('#delete-serial-history').dataset.serialItemId = id;
   $('#delete-serial-item').dataset.serialItemId = id;
   const movements = historyResult.data;
   const originReceipt = receiptResult.data;
@@ -2421,26 +2520,13 @@ async function openSerialHistory(id) {
   $('#serial-history-dialog').showModal();
 }
 
-async function deleteSerialHistory(id) {
-  if (currentUser?.role !== 'admin') return alert('Apenas administradores podem apagar históricos.');
-  const item = state.serialItems.find(entry => entry.id === id), itemProduct = item && product(item.product_id);
-  if (!item) return;
-  const identifier = item.mac_address || item.serial_number || item.asset_tag || itemProduct?.name || 'esta unidade';
-  if (!(await askConfirm(`Apagar todo o histórico de ${identifier}? A unidade e seus dados atuais serão preservados. Esta ação não pode ser desfeita.`))) return;
-  const { error } = await supabase.rpc('delete_serial_history', { p_serial_item_id: id });
-  if (error) return alert(error.message);
-  state.serialMovements = state.serialMovements.filter(entry => entry.serial_item_id !== id);
-  $('#serial-history-list').innerHTML = '<p class="empty">Ainda não há movimentações para esta unidade.</p>';
-  alert('Histórico apagado com sucesso.');
-}
-
 async function deleteSerialItem(id) {
   if (currentUser?.role !== 'admin') return alert('Apenas administradores podem excluir unidades.');
   const item = state.serialItems.find(entry => entry.id === id);
   if (!item) return;
   const itemProduct = product(item.product_id);
   const identifier = item.mac_address || item.serial_number || item.asset_tag || itemProduct?.name || 'esta unidade';
-  if (!(await askConfirm(`Excluir definitivamente ${identifier}? Isso removerá a unidade, empréstimos e todo o histórico dela. Esta ação não pode ser desfeita.`))) return;
+  if (!(await askConfirm(`Excluir ${identifier}? Só é possível excluir uma unidade cadastrada por engano e nunca usada. Unidades com histórico devem ser baixadas.`))) return;
   const { error } = await supabase.rpc('delete_serial_item', { p_serial_item_id: id });
   if (error) return alert(error.message);
   state.serialItems = state.serialItems.filter(entry => entry.id !== id);
@@ -2561,6 +2647,7 @@ function setClientLoanError(message = '') {
 
 function renderClientLoanFormSummary() {
   const selected = state.serialItems.find(item => item.id === $('#client-loan-item')?.value);
+  const withoutUnit = $('#client-loan-no-unit')?.checked;
   const selectedItem = $('#client-loan-selected-item');
   const summary = $('#client-loan-summary');
   const itemProduct = selected && product(selected.product_id);
@@ -2574,15 +2661,69 @@ function renderClientLoanFormSummary() {
   }
 
   if (summary) {
-    summary.innerHTML = selected && clientName
-      ? `<h3>Resumo do comodato</h3><dl><div><dt>Equipamento</dt><dd>${esc(itemProduct?.name || 'Equipamento')}</dd></div><div><dt>Cliente</dt><dd>${esc(clientName)}</dd></div><div><dt>Identificação</dt><dd>${esc(selected.mac_address || selected.serial_number || selected.asset_tag || '—')}</dd></div><div><dt>Contrato / OS</dt><dd>${esc(reference || 'Não informado')}</dd></div></dl>`
+    summary.innerHTML = (selected || withoutUnit) && clientName
+      ? `<h3>Resumo do comodato</h3><dl><div><dt>Equipamento</dt><dd>${esc(withoutUnit ? ($('#client-loan-original-name')?.value.trim() || 'Não informado') : (itemProduct?.name || 'Equipamento'))}</dd></div><div><dt>Cliente</dt><dd>${esc(clientName)}</dd></div><div><dt>Identificação</dt><dd>${esc(loanIdentification(withoutUnit ? $('#client-loan-original-asset')?.value : selected.asset_tag, $('#client-loan-topsapp')?.value, clientName))}</dd></div><div><dt>Situação do equipamento</dt><dd>${esc(!withoutUnit && selected ? serialStatusName(selected.status) : 'Não localizada')}</dd></div><div><dt>Cadastro interno</dt><dd>${withoutUnit ? 'Não vinculado' : 'Selecionado'}</dd></div><div><dt>Contrato / OS</dt><dd>${esc(reference || 'Não informado')}</dd></div></dl>`
       : '<h3>Resumo do comodato</h3><p>Selecione o equipamento e informe o cliente para revisar o registro.</p>';
   }
 }
+function clientLoanDisplayStatus(loan) {
+  if (loan.record_status === 'ativo' && loan.returned_at) return 'inconsistente';
+  return loan.record_status || (loan.returned_at ? 'encerrado' : 'ativo');
+}
+
+// Identificação no formato pedido: PATRIMÔNIO - CÓDIGO CLIENTE - NOME CLIENTE. Partes ausentes ficam explícitas.
+// Importação oculta até ser validada no ensaio (decisão confirmada). Para liberar, mudar para true.
+const CLIENT_LOAN_IMPORT_ENABLED = false;
+const loanIdentification = (asset, code, customer) => [String(asset || '').trim() || 'sem patrimônio', String(code || '').trim() || 'sem código', String(customer || '').trim() || 'sem cliente'].join(' - ');
+function clientLoanIdentification(loan) {
+  return loanIdentification(clientLoanInfo(loan).asset, loan.topsapp_code, loan.customer_name);
+}
+
+// Instalações pendentes: mesmo critério do indicador (waiting_installation_units_v2).
+function waitingInstallations() {
+  const same = (a, b) => String(a || '').trim().toLocaleLowerCase('pt-BR') === String(b || '').trim().toLocaleLowerCase('pt-BR');
+  return state.technicianPendencies
+    .filter(p => p.withdrawal_purpose === 'instalacao' && p.resolution === 'aberta' && !p.finalized_at && !p.installed_at)
+    .flatMap(p => state.technicianPendingItems.filter(link => link.pending_id === p.id)
+      .map(link => ({ pending: p, unit: state.serialItems.find(unit => unit.id === link.serial_item_id) }))
+      .filter(entry => entry.unit && entry.unit.product_id === p.product_id && entry.unit.status === 'com_colaborador' && same(entry.unit.current_technician, p.technician_name)))
+    .sort((a, b) => new Date(a.pending.withdrawn_at) - new Date(b.pending.withdrawn_at));
+}
+
+async function renderClientLoanWaiting() {
+  const box = $('#client-loan-waiting');
+  if (!box || box.hidden) return;
+  box.innerHTML = '<p class="muted">Carregando pendências...</p>';
+  try { await ensureReadData(['serialItems', 'technicianPendingItems']); }
+  catch (error) { box.innerHTML = '<p class="form-error">Não foi possível carregar as pendências. Clique no indicador para tentar novamente.</p>'; return; }
+  if (state.loadStatus.technicianPendencies === 'error') { box.innerHTML = '<p class="form-error">Não foi possível carregar as pendências dos técnicos. Recarregue a tela.</p>'; return; }
+  const entries = waitingInstallations();
+  // As demais retiradas abertas também são resolvidas aqui, para nenhuma ficar sem saída.
+  const waitingIds = new Set(entries.map(entry => entry.pending.id));
+  const others = state.technicianPendencies.filter(p => p.resolution === 'aberta' && !waitingIds.has(p.id))
+    .sort((a, b) => new Date(a.withdrawn_at) - new Date(b.withdrawn_at));
+  const unitsOf = pending => state.technicianPendingItems.filter(link => link.pending_id === pending.id)
+    .map(link => state.serialItems.find(unit => unit.id === link.serial_item_id)).filter(Boolean);
+  const identifiers = unit => [unit.mac_address && `MAC ${unit.mac_address}`, unit.serial_number && `Serial ${unit.serial_number}`].filter(Boolean).join(' · ');
+  const row = (pending, units, actions) => `<tr><td><b>${units.length ? units.map(unit => esc(unit.asset_tag || 'sem patrimônio')).join(', ') : '—'}</b><small>${esc(units.map(identifiers).filter(Boolean).join(' | '))}</small></td><td>${esc(product(pending.product_id)?.name || 'Material')}<small>Qtd. ${quantity(pending.quantity)}</small></td><td>${esc(pending.technician_name || '—')}</td><td>${date(pending.withdrawn_at)}<small>Prazo: ${date(pending.due_at)}</small></td><td class="client-loan-waiting-actions">${actions}</td></tr>`;
+  const button = (pending, action, label) => `<button type="button" class="secondary-button" data-pending-resolve="${esc(pending.id)}" data-pending-action="${action}">${label}</button>`;
+  const table = rows => `<div class="table-wrap"><table><thead><tr><th>Patrimônio</th><th>Descrição</th><th>Técnico</th><th>Retirada</th><th>Ações</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  box.innerHTML = `<div class="client-loan-waiting-head"><h3>Aguardando instalação (${entries.length})</h3><button type="button" class="secondary-button" data-waiting-close>Fechar</button></div>`
+    + (entries.length
+      ? table(entries.map(({ pending, unit }) => row(pending, [unit], button(pending, 'utilizado', 'Confirmar instalação') + button(pending, 'devolvido', 'Devolver (não instalado)'))).join(''))
+      : '<p class="muted">Nenhuma retirada aguardando instalação.</p>')
+    + (others.length
+      ? `<div class="client-loan-waiting-head"><h3>Outras retiradas em aberto (${others.length})</h3></div><p class="muted">Materiais, outros usos e registros que precisam de revisão.</p>` + table(others.map(pending => row(pending, unitsOf(pending), button(pending, 'utilizado', 'Resolver'))).join(''))
+      : '');
+  box.querySelectorAll('[data-pending-resolve]').forEach(item => item.onclick = () => openTechnicianPending(item.dataset.pendingResolve, item.dataset.pendingAction));
+  box.querySelector('[data-waiting-close]').onclick = () => { box.hidden = true; };
+}
+
 function renderClientLoans() {
   const table = $('#client-loans-table'), clientLoanItem = $('#client-loan-item'), clientLoanSearch = $('#client-loan-search');
   if (!table || !clientLoanItem) return;
-  const statusOf = loan => loan.record_status || (loan.returned_at ? 'encerrado' : 'ativo');
+  $('#import-client-loans').hidden = !(CLIENT_LOAN_IMPORT_ENABLED && currentUser?.role === 'admin');
+  const statusOf = clientLoanDisplayStatus;
   const availableItems = state.serialItems.filter(item => ['disponivel', 'com_colaborador', 'com_veiculo'].includes(item.status));
   const tableSearch = $('#client-loan-list-search')?.value.trim().toLocaleLowerCase('pt-BR') || '';
   const statusFilter = $('#client-loan-status-filter')?.value || '';
@@ -2602,9 +2743,9 @@ function renderClientLoans() {
     const item = state.serialItems.find(entry => entry.id === loan.serial_item_id);
     const itemProduct = item && product(item.product_id);
     if (statusFilter && statusOf(loan) !== statusFilter) return false;
-    if (locationFilter && (loan.city || loan.location_original) !== locationFilter) return false;
+    if (locationFilter && ![loan.city, loan.location_original].includes(locationFilter)) return false;
     if (!tableSearch) return true;
-    return [itemProduct?.name, itemProduct?.model, item?.mac_address, item?.serial_number, item?.asset_tag, loan.customer_name, loan.customer_reference, loan.asset_tag_original, loan.equipment_name_original, loan.model_original, loan.mac_original, loan.serial_original, loan.location_original, loan.city]
+    return [itemProduct?.name, itemProduct?.model, itemProduct?.brand, item?.mac_address, item?.serial_number, item?.asset_tag, item?.installation_technician, loan.customer_name, loan.topsapp_code, loan.customer_reference, loan.asset_tag_original, loan.equipment_name_original, loan.model_original, loan.brand_original, loan.mac_original, loan.serial_original, loan.location_original, loan.city]
       .filter(Boolean)
       .some(value => String(value).toLocaleLowerCase('pt-BR').includes(tableSearch));
   });
@@ -2613,11 +2754,14 @@ function renderClientLoans() {
   const availableCount = $('#client-loan-available-count');
   const activeCount = $('#client-loan-active-count');
   const returnedCount = $('#client-loan-returned-count');
-  if (openCount) openCount.textContent = clientLoanMetrics.active;
+  if (openCount) openCount.textContent = clientLoanMetrics.active ?? '—';
   if (availableCount) availableCount.textContent = clientLoanAvailableTotal ?? availableItems.length;
-  if (activeCount) activeCount.textContent = clientLoanMetrics.active;
-  if (returnedCount) returnedCount.textContent = clientLoanMetrics.returned;
-  document.querySelectorAll('[data-cl-count]').forEach(node => { node.textContent = clientLoanMetrics[node.dataset.clCount] ?? 0; });
+  if (activeCount) activeCount.textContent = clientLoanMetrics.active ?? '—';
+  if (returnedCount) returnedCount.textContent = clientLoanMetrics.returned ?? '—';
+  if ($('#client-loan-total-count')) $('#client-loan-total-count').textContent = clientLoanMetrics.total ?? '—';
+  $('#client-loan-waiting-count').textContent = clientLoanMetrics.waiting ?? '—';
+  if ($('#client-loan-attention-count')) $('#client-loan-attention-count').textContent = clientLoanMetrics.pending ?? '—';
+  document.querySelectorAll('[data-cl-count]').forEach(node => { node.textContent = clientLoanMetrics[node.dataset.clCount] ?? '—'; });
 
   if (state.loadStatus.clientLoans === 'loading') {
     table.innerHTML = '<tr><td colspan="3" class="empty">Carregando comodatos...</td></tr>';
@@ -2629,7 +2773,7 @@ function renderClientLoans() {
     table.innerHTML = filteredLoans.map(loan => {
       const info = clientLoanInfo(loan);
       const identity = [info.asset && `Patrimônio ${info.asset}`, info.mac && `MAC ${info.mac}`].filter(Boolean).join(' · ') || info.model || '—';
-      return `<tr data-client-loan-row="${esc(loan.id)}"${loan.id === clientLoanSelectedId ? ' class="selected"' : ''}><td class="serial-ident"><b>${esc(info.name)}</b><small>${esc(identity)}</small></td><td><b>${esc(info.customer)}</b><small>${esc(info.place || '—')}</small></td><td><span class="badge ${info.statusClass}">${info.statusLabel}</span>${info.matchNote ? `<small>${esc(info.matchNote)}</small>` : ''}</td></tr>`;
+      return `<tr tabindex="0" data-client-loan-row="${esc(loan.id)}"${loan.id === clientLoanSelectedId ? ' class="selected"' : ''}><td class="serial-ident"><b>${esc(info.name)}</b><small>${esc(identity)}</small></td><td><b>${esc([loan.topsapp_code, info.customer].filter(Boolean).join(' - '))}</b><small>${esc(info.place || '—')}</small></td><td><span class="badge ${info.statusClass}">${info.statusLabel}</span>${info.matchNote ? `<small>${esc(info.matchNote)}</small>` : ''}</td></tr>`;
     }).join('');
   } else if (tableSearch || statusFilter || locationFilter || productFilter) {
     table.innerHTML = '<tr><td colspan="3" class="empty">Nenhum comodato corresponde aos filtros.</td></tr>';
@@ -2639,7 +2783,6 @@ function renderClientLoans() {
 
   const selectedItem = clientLoanItem.value;
   const search = clientLoanSearch?.value || '';
-  const normalizedSearch = normalizedScanCode(search);
   const loanableItems = availableItems.filter(item => search && matchesSerialIdentifier(item, search));
   const placeholder = !search
     ? 'Digite ou leia MAC, serial ou patrimônio acima'
@@ -2650,30 +2793,30 @@ function renderClientLoans() {
     const itemProduct = product(item.product_id);
     return `<option value="${item.id}">${esc(itemProduct?.name || 'Equipamento')} · MAC: ${esc(item.mac_address || '—')} · Serial: ${esc(item.serial_number || '—')} · Patrimônio: ${esc(item.asset_tag || '—')}</option>`;
   }).join('');
-  const exactMatch = normalizedSearch && loanableItems.find(item => serialIdentifiers(item).some(value => normalizedScanCode(value) === normalizedSearch));
-  if (exactMatch) clientLoanItem.value = exactMatch.id;
-  else if (loanableItems.some(item => item.id === selectedItem)) clientLoanItem.value = selectedItem;
+  // Mesmo uma correspondência aparentemente exata deve ser escolhida pelo usuário.
+  if (loanableItems.some(item => item.id === selectedItem)) clientLoanItem.value = selectedItem;
   renderClientLoanFormSummary();
+
   document.querySelectorAll('[data-open-client-loan]').forEach(button => button.onclick = () => $('#add-client-loan')?.click());
   renderClientLoanDetail();
 }
 
 function clientLoanInfo(loan) {
   const item = state.serialItems.find(entry => entry.id === loan.serial_item_id), itemProduct = item && product(item.product_id);
-  const status = loan.record_status || (loan.returned_at ? 'encerrado' : 'ativo');
+  const status = clientLoanDisplayStatus(loan);
   return {
     item, itemProduct, status,
-    statusLabel: status === 'ativo' ? 'Instalado no cliente' : status === 'encerrado' ? 'Devolvido / em estoque' : 'Pendente de análise',
+    statusLabel: status === 'inconsistente' ? 'Inconsistência: ativo com devolução registrada' : status === 'ativo' ? 'Instalado no cliente' : status === 'encerrado' ? 'Devolvido / encerrado' : 'Pendente de análise',
     statusClass: status === 'ativo' ? 'saida' : status === 'encerrado' ? 'entrada' : 'low',
     name: itemProduct?.name || loan.equipment_name_original || 'Equipamento não informado',
     model: itemProduct?.model || loan.model_original || loan.brand_original || '',
     asset: item?.asset_tag || loan.asset_tag_original || '',
     mac: item?.mac_address || loan.mac_original || '',
     serial: item?.serial_number || loan.serial_original || '',
-    customer: loan.customer_name || 'Não associado',
+    customer: loan.customer_name || 'Não informado',
     place: loan.city || (loan.location_original && loan.location_original !== loan.customer_name ? loan.location_original : ''),
-    canReturn: status === 'ativo' && !!loan.serial_item_id && !loan.returned_at,
-    matchNote: loan.match_status && loan.match_status !== 'associado' ? (loan.match_status === 'ambiguo' ? 'Associação ambígua' : 'Sem associação automática') : ''
+    canReturn: ['admin','operador'].includes(currentUser?.role) && status === 'ativo' && !loan.returned_at,
+    matchNote: loan.serial_item_id ? '' : loan.match_status === 'ambiguo' ? 'Associação ambígua no cadastro interno' : 'Cadastro interno não localizado'
   };
 }
 
@@ -2687,12 +2830,13 @@ function renderClientLoanDetail() {
   }
   const info = clientLoanInfo(loan);
   const field = (label, value) => value ? `<dt>${label}</dt><dd>${esc(value)}</dd>` : '';
-  const canDelete = currentUser?.role === 'admin';
   box.innerHTML = `<div class="ui-detail-head"><div><h3>${esc(info.customer)}</h3><p>${esc(info.place || '—')}</p></div><span class="badge ${info.statusClass}">${info.statusLabel}</span></div>`
-    + `<dl class="ui-detail-fields">${field('Equipamento', info.name)}${field('Modelo', info.model)}${field('Patrimônio', info.asset)}${field('MAC', info.mac)}${field('Serial', info.serial)}${field('Referência do cliente', loan.customer_reference)}${field('Instalação', date(loan.installed_at || loan.issued_at))}${loan.returned_at ? field('Devolução', date(loan.returned_at)) : ''}${field('Associação', info.matchNote)}</dl>`
-    + `<div class="ui-detail-actions">${info.canReturn ? `<button class="primary" type="button" data-return-client-loan="${esc(loan.id)}">Devolver</button>` : ''}<button class="secondary-button" type="button" data-client-loan-details="${esc(loan.id)}">Ver detalhes</button><button class="secondary-button" type="button" data-client-loan-history="${esc(loan.id)}">Ver histórico</button>${canDelete ? `<button class="danger-link" type="button" data-delete-client-loan="${esc(loan.id)}">Excluir registro</button>` : ''}</div>`;
+    + `<p class="client-loan-identification">${esc(clientLoanIdentification(loan))}</p>`
+    + `<div class="ui-detail-actions">${info.canReturn ? `<button class="primary" type="button" data-return-client-loan="${esc(loan.id)}">Devolver</button><button class="secondary-button" type="button" data-client-loan-edit="${esc(loan.id)}">Editar cliente</button>` : ''}${canConfirmImported(loan) ? `<button class="primary" type="button" data-confirm-client-loan="${esc(loan.id)}">Confirmar comodato</button>` : ''}<button class="secondary-button" type="button" data-client-loan-details="${esc(loan.id)}">VER</button><button class="secondary-button" type="button" data-client-loan-history="${esc(loan.id)}">Ver histórico</button></div>`
+    + `<dl class="ui-detail-fields">${field('Equipamento', info.name)}${field('Modelo', info.model)}${field('Patrimônio', info.asset)}${field('MAC', info.mac)}${field('Serial', info.serial)}${field('Código TopSapp', loan.topsapp_code)}${field('Situação do equipamento', info.item ? serialStatusName(info.item.status) : 'Não localizada')}${field('Associação ao cliente', loan.customer_name?.trim() ? 'Cliente identificado' : 'Não informada')}${field('Cadastro interno', loan.serial_item_id ? 'Vinculado' : loan.match_status === 'ambiguo' ? 'Ambíguo' : 'Não localizado')}${field('Técnico', info.item?.installation_technician)}${field('Referência do cliente', loan.customer_reference)}${field('Instalação', loan.installed_at ? date(loan.installed_at) : 'Não informada')}${loan.returned_at ? field('Devolução', date(loan.returned_at)) : ''}${field('Associação', info.matchNote)}</dl>`;
+  box.querySelectorAll('[data-confirm-client-loan]').forEach(button => button.onclick = () => openClientLoanConfirm(button.dataset.confirmClientLoan));
+  box.querySelectorAll('[data-client-loan-edit]').forEach(button => button.onclick = () => openClientLoanEditor(button.dataset.clientLoanEdit));
   box.querySelectorAll('[data-return-client-loan]').forEach(button => button.onclick = () => openClientLoanReturn(button.dataset.returnClientLoan));
-  box.querySelectorAll('[data-delete-client-loan]').forEach(button => button.onclick = () => deleteClientLoan(button.dataset.deleteClientLoan));
   box.querySelectorAll('[data-client-loan-details]').forEach(button => button.onclick = () => openClientLoanReadView(button.dataset.clientLoanDetails, false));
   box.querySelectorAll('[data-client-loan-history]').forEach(button => button.onclick = () => openClientLoanReadView(button.dataset.clientLoanHistory, true));
 }
@@ -2709,7 +2853,7 @@ async function clientLoanMatchingSerialIds(search, selectedProductId, signal) {
   if (selectedProductId) query = query.eq('product_id', selectedProductId);
   if (search) {
     const term = search.replace(/[,%()]/g, ' ').trim();
-    query = query.or(`mac_address.ilike.%${term}%,serial_number.ilike.%${term}%,asset_tag.ilike.%${term}%`);
+    query = query.or(`mac_address.ilike.%${term}%,serial_number.ilike.%${term}%,asset_tag.ilike.%${term}%,installation_technician.ilike.%${term}%`);
   }
   if (!search && !selectedProductId) return [];
   const { data } = await (signal ? query.abortSignal(signal) : query);
@@ -2741,11 +2885,13 @@ async function loadClientLoansPage({ resetPage = false } = {}) {
   const searchSerialIds = [...new Set([...identifierSerialIds, ...productSearchSerialIds])];
   const productSerialIds = await clientLoanMatchingSerialIds('', selectedProductId, signal);
   if (signal.aborted) return;
-  const safeSearch = search.replace(/[,%()]/g, ' ').trim();
-  const parentSearchFields = ['customer_name','customer_reference','asset_tag_original','equipment_name_original','model_original','brand_original','mac_original','serial_original','location_original','city'];
+  // Vírgula e parênteses quebram o filtro do PostgREST; viram curinga para o nome continuar sendo encontrado.
+  const safeSearch = search.replace(/[,%()]+/g, '%').replace(/^%+|%+$/g, '').trim();
+  const parentSearchFields = ['customer_name','topsapp_code','customer_reference','asset_tag_original','equipment_name_original','model_original','brand_original','mac_original','serial_original','location_original','city'];
   let query = supabase.from('client_loans').select('*', { count:'exact' });
-  if (status === 'ativo') query = query.or('record_status.eq.ativo,and(record_status.is.null,returned_at.is.null)');
-  else if (status === 'encerrado') query = query.or('record_status.eq.encerrado,returned_at.not.is.null');
+  if (status === 'ativo') query = query.or('and(record_status.eq.ativo,returned_at.is.null),and(record_status.is.null,returned_at.is.null)');
+  else if (status === 'encerrado') query = query.or('record_status.eq.encerrado,and(record_status.is.null,returned_at.not.is.null)');
+  else if (status === 'inconsistente') query = query.eq('record_status','ativo').not('returned_at','is',null);
   else if (status === 'pendente_analise') query = query.eq('record_status', 'pendente_analise');
   if (location) {
     const safeLocation = location.replace(/[,"]/g, ' ').trim();
@@ -2780,6 +2926,7 @@ async function loadClientLoansPage({ resetPage = false } = {}) {
   }
   if (result.error) {
     state.clientLoans = [];
+    clientLoanTotal = 0;
     state.clientLoansLoadError = result.error.message;
     setModuleLoadError('clientLoans', 'Comodatos', result.error);
   } else {
@@ -2795,17 +2942,25 @@ async function loadClientLoansPage({ resetPage = false } = {}) {
 async function loadClientLoanMetrics() {
   const count = async filter => {
     let query = supabase.from('client_loans').select('id', { count:'exact', head:true });
-    if (filter === 'active') query = query.or('record_status.eq.ativo,and(record_status.is.null,returned_at.is.null)');
-    if (filter === 'returned') query = query.or('record_status.eq.encerrado,returned_at.not.is.null');
+    if (filter === 'active') query = query.or('and(record_status.eq.ativo,returned_at.is.null),and(record_status.is.null,returned_at.is.null)');
+    if (filter === 'returned') query = query.or('record_status.eq.encerrado,and(record_status.is.null,returned_at.not.is.null)');
+    if (filter === 'inconsistent') query = query.eq('record_status','ativo').not('returned_at','is',null);
     if (filter === 'pending') query = query.eq('record_status', 'pendente_analise');
-    const { count: total } = await query; return total || 0;
+    const { count: total, error } = await query;
+    if (error) {
+      console.error('Não foi possível carregar indicador de comodatos:', error);
+      return null;
+    }
+    return total ?? 0;
   };
-  const [active, returned, pending, available] = await Promise.all([
-    count('active'), count('returned'), count('pending'),
-    supabase.from('serial_items').select('id', { count:'exact', head:true }).in('status', ['disponivel','com_colaborador','com_veiculo'])
+  const [active, returned, pending, inconsistent, total, available, waiting] = await Promise.all([
+    count('active'), count('returned'), count('pending'), count('inconsistent'), count('total'),
+    supabase.from('serial_items').select('id', { count:'exact', head:true }).in('status', ['disponivel','com_colaborador','com_veiculo']),
+    Promise.resolve().then(() => supabase.rpc('waiting_installation_units_v2')).catch(error => ({ error }))
   ]);
   clientLoanAvailableTotal = available.error ? null : available.count;
-  clientLoanMetrics = { active, returned, pending };
+  if (waiting.error) console.error('Falha ao consultar instalações aguardadas:', waiting.error);
+  clientLoanMetrics = { active, returned, pending, inconsistent, total, waiting: waiting.error ? null : waiting.data };
   renderClientLoans();
 }
 
@@ -2819,33 +2974,207 @@ function renderClientLoanPagination() {
   $('#client-loan-next').disabled = clientLoanPage >= pages;
 }
 
+let clientLoanHistorySession = 0;
+
 async function openClientLoanReadView(id, historyOnly = false) {
+  const session = ++clientLoanHistorySession;
   const { data: loan, error } = await supabase.from('client_loans').select('*').eq('id', id).maybeSingle();
+  if (session !== clientLoanHistorySession) return;
   if (error || !loan) return alert(error?.message || 'Comodato não encontrado.');
   const serialItem = loan.serial_item_id ? state.serialItems.find(item => item.id === loan.serial_item_id) : null;
   const itemProduct = serialItem && product(serialItem.product_id);
-  const status = loan.record_status || (loan.returned_at ? 'encerrado' : 'ativo');
-  const statusLabel = status === 'ativo' ? 'Instalado no cliente' : status === 'encerrado' ? 'Devolvido / encerrado' : status === 'pendente_analise' ? 'Pendente de análise' : status;
+  const status = clientLoanDisplayStatus(loan);
+  const statusLabel = status === 'inconsistente' ? 'Inconsistência: ativo com devolução registrada' : status === 'ativo' ? 'Instalado no cliente' : status === 'encerrado' ? 'Devolvido / encerrado' : status === 'pendente_analise' ? 'Pendente de análise' : status;
   const statusClass = status === 'ativo' ? 'saida' : status === 'encerrado' ? 'entrada' : 'low';
   const equipmentName = itemProduct?.name || loan.equipment_name_original || 'Equipamento não informado';
   const equipmentModel = itemProduct?.model || loan.model_original || loan.brand_original || '—';
   $('#client-loan-read-title').textContent = historyOnly ? 'Histórico do comodato' : 'Detalhes do comodato';
   $('#client-loan-read-equipment').textContent = equipmentName;
   $('#client-loan-read-model').textContent = equipmentModel;
+  const identification = loanIdentification(serialItem?.asset_tag || loan.asset_tag_original, loan.topsapp_code, loan.customer_name);
   $('#client-loan-read-status').textContent = statusLabel;
   $('#client-loan-read-status').className = `badge ${statusClass}`;
-  $('#client-loan-read-details').innerHTML = `<section><h3>Detalhes do equipamento</h3><dl><div><dt>Modelo</dt><dd>${esc(equipmentModel)}</dd></div><div><dt>Patrimônio</dt><dd>${esc(serialItem?.asset_tag || loan.asset_tag_original || '—')}</dd></div><div><dt>MAC</dt><dd>${esc(serialItem?.mac_address || loan.mac_original || '—')}</dd></div><div><dt>Serial</dt><dd>${esc(serialItem?.serial_number || loan.serial_original || '—')}</dd></div></dl></section><section><h3>Vínculo atual</h3><dl><div class="client-loan-customer-card"><dt>Cliente atual</dt><dd>${esc(loan.customer_name || '—')}</dd></div><div><dt>Localização</dt><dd>${esc(loan.city || loan.location_original || '—')}</dd></div><div><dt>Instalação</dt><dd>${date(loan.installed_at || loan.issued_at)}</dd></div><div><dt>Status</dt><dd>${esc(statusLabel)}</dd></div></dl></section>`;
+  $('#client-loan-read-details').innerHTML = `<p class="client-loan-identification">${esc(identification)}</p><section><h3>Detalhes do equipamento</h3><dl><div><dt>Modelo</dt><dd>${esc(equipmentModel)}</dd></div><div><dt>Patrimônio</dt><dd>${esc(serialItem?.asset_tag || loan.asset_tag_original || '—')}</dd></div><div><dt>MAC</dt><dd>${esc(serialItem?.mac_address || loan.mac_original || '—')}</dd></div><div><dt>Serial</dt><dd>${esc(serialItem?.serial_number || loan.serial_original || '—')}</dd></div><div><dt>Situação do equipamento</dt><dd>${esc(serialItem ? serialStatusName(serialItem.status) : 'Não localizada')}</dd></div><div><dt>Cadastro interno</dt><dd>${loan.serial_item_id ? 'Vinculado' : 'Não localizado'}</dd></div></dl></section><section><h3>Cliente e instalação</h3><dl><div class="client-loan-customer-card"><dt>Cliente</dt><dd>${esc(loan.customer_name || 'Não informado')}</dd></div><div><dt>Código TopSapp</dt><dd>${esc(loan.topsapp_code || 'Não informado')}</dd></div><div><dt>Localização</dt><dd>${esc(loan.city || loan.location_original || '—')}</dd></div><div><dt>Instalação</dt><dd>${loan.installed_at ? date(loan.installed_at) : 'Não informada'}</dd></div><div><dt>Técnico responsável</dt><dd>${esc(serialItem?.installation_technician || 'Não informado')}</dd></div><div><dt>Observação</dt><dd>${esc(loan.note || '—')}</dd></div><div><dt>Status</dt><dd>${esc(statusLabel)}</dd></div></dl></section>`;
   const returnButton = $('#client-loan-read-return');
-  returnButton.hidden = !(status === 'ativo' && loan.serial_item_id && !loan.returned_at);
+  returnButton.hidden = !(['admin','operador'].includes(currentUser?.role) && status === 'ativo' && !loan.returned_at);
   returnButton.onclick = () => { $('#client-loan-read-dialog').close(); openClientLoanReturn(id); };
+  const matchButton = $('#client-loan-read-match');
+  matchButton.hidden = !!loan.serial_item_id || !['ativo','pendente_analise'].includes(status) || !['admin','operador'].includes(currentUser?.role);
+  matchButton.onclick = () => openClientLoanMatch(loan);
+  if (canConfirmImported(loan)) {
+    $('#client-loan-read-details').insertAdjacentHTML('beforeend', `<button type="button" class="primary" data-confirm-client-loan="${esc(loan.id)}">Confirmar comodato</button>`);
+    $('#client-loan-read-details [data-confirm-client-loan]').onclick = () => { $('#client-loan-read-dialog').close(); openClientLoanConfirm(id); };
+  }
   const history = $('#client-loan-read-history');
-  history.innerHTML = '<p class="muted">Carregando histórico...</p>';
+  history.innerHTML = '<div data-client-loan-timeline></div><p data-client-loan-history-message class="muted">Carregando histórico...</p><button type="button" class="secondary-button" data-client-loan-history-more hidden>Mostrar mais eventos</button>';
   $('#client-loan-read-dialog').showModal();
-  if (!loan.serial_item_id) return history.innerHTML = '<p class="empty">Este registro não possui histórico de unidade associado.</p>';
-  const { data: events, error: historyError } = await supabase.from('serial_movements').select('*').eq('serial_item_id', loan.serial_item_id).order('created_at', { ascending:false }).limit(100);
-  history.innerHTML = historyError ? '<p class="empty">Não foi possível carregar o histórico.</p>' : (events || []).map(event => `<article><time>${date(event.created_at)}</time><b>${esc(serialActionName(event.action))}</b>${event.note ? `<p>${esc(event.note)}</p>` : ''}</article>`).join('') || '<p class="empty">Nenhum evento registrado para este equipamento.</p>';
-  if (historyOnly) history.scrollIntoView({ block:'start' });
+  $('.client-loan-read-card').scrollTop = 0;
+  history.scrollTop = 0;
+  await startClientLoanHistory(loan, history, session);
+  if (historyOnly && session === clientLoanHistorySession) history.scrollIntoView({ block:'start' });
 }
+
+// Cada fonte é paginada no banco e mesclada antes de exibir o próximo lote.
+async function startClientLoanHistory(loan, history, session) {
+  const pageSize = 50;
+  const list = history.querySelector('[data-client-loan-timeline]');
+  const message = history.querySelector('[data-client-loan-history-message]');
+  const more = history.querySelector('[data-client-loan-history-more]');
+  const sources = [
+    { table:'client_loan_events', key:'client_loan_id', id:loan.id, offset:0, buffer:[], done:false, kind:'loan' },
+    { table:'serial_movements', key:'serial_item_id', id:loan.serial_item_id, offset:0, buffer:[], done:!loan.serial_item_id, kind:'unit' }
+  ];
+  const staged = [];
+  let shown = 0, loading = false;
+  const valid = () => session === clientLoanHistorySession && $('#client-loan-read-dialog').open;
+  const fill = async source => {
+    if (source.done || source.buffer.length) return;
+    const { data, error } = await supabase.from(source.table).select('*').eq(source.key, source.id)
+      .order('created_at', { ascending:false }).order('id', { ascending:false })
+      .range(source.offset, source.offset + pageSize - 1);
+    if (error) throw error;
+    source.buffer = (data || []).map(event => ({...event, historyKind:source.kind}));
+    source.offset += source.buffer.length;
+    source.done = source.buffer.length < pageSize;
+  };
+  const compare = (a, b) => {
+    const time = Date.parse(b.created_at) - Date.parse(a.created_at);
+    if (time) return time;
+    // Date.parse limita a milissegundos; preserva a ordem dos microssegundos do Postgres.
+    const sub = value => ((value.match(/\.(\d+)/)?.[1] || '').padEnd(9, '0').slice(3, 9));
+    const fraction = sub(b.created_at).localeCompare(sub(a.created_at));
+    return fraction || String(b.id).localeCompare(String(a.id)) || a.historyKind.localeCompare(b.historyKind);
+  };
+  // Nome do responsável quando a lista de usuários está disponível (administrador); senão, o identificador.
+  if (currentUser?.role === 'admin') { if (!state.users.length) { try { await loadUsers(); } catch (error) { /* mantém o identificador */ } } }
+  const responsibleLine = id => {
+    const name = id === currentUser?.id ? currentUser.name : state.users.find(user => user.id === id)?.name;
+    return name ? `<p>Responsável: ${esc(name)}</p>` : `<p>Responsável (ID): ${esc(id)}</p>`;
+  };
+  const render = event => {
+    const label = event.historyKind === 'loan'
+      ? `Comodato: ${{importado:'Importação',instalado:'Instalação',atualizado:'Atualização',devolvido:'Devolução'}[event.event_type] || event.event_type}`
+      : `Equipamento: ${serialActionName(event.action)}`;
+    return `<article><time>${date(event.created_at)}</time><b>${esc(label)}</b>${event.customer_name ? `<p>Cliente: ${esc(event.customer_name)}</p>` : ''}${event.topsapp_code ? `<p>TopSapp: ${esc(event.topsapp_code)}</p>` : ''}${event.source_data?.return_condition ? `<p>Condição: ${esc(({bom:'Bom estado',defeito:'Defeito',analise:'Análise'})[event.source_data.return_condition] || event.source_data.return_condition)}</p>` : ''}${event.source_data?.cliente_anterior ? `<p>Cliente anterior: ${esc(event.source_data.cliente_anterior)}</p>` : ''}${event.source_data?.codigo_anterior ? `<p>TopSapp anterior: ${esc(event.source_data.codigo_anterior)}</p>` : ''}${event.created_by ? responsibleLine(event.created_by) : ''}${event.note ? `<p>${esc(event.note)}</p>` : ''}</article>`;
+  };
+  const next = async () => {
+    if (loading || !valid()) return;
+    loading = true;
+    more.disabled = true;
+    message.textContent = 'Carregando histórico...';
+    try {
+      while (staged.length < pageSize) {
+        await Promise.all(sources.map(fill));
+        if (!valid()) return;
+        const available = sources.filter(source => source.buffer.length);
+        if (!available.length) break;
+        available.sort((a,b) => compare(a.buffer[0], b.buffer[0]));
+        staged.push(available[0].buffer.shift());
+      }
+      if (!valid()) return;
+      list.insertAdjacentHTML('beforeend', staged.map(render).join(''));
+      shown += staged.length;
+      staged.length = 0;
+      const hasMore = sources.some(source => source.buffer.length || !source.done);
+      message.textContent = shown ? '' : 'Nenhum evento registrado para este comodato.';
+      more.hidden = !hasMore;
+    } catch (error) {
+      if (!valid()) return;
+      console.error('Falha ao carregar histórico de comodato:', error);
+      message.textContent = 'Não foi possível carregar mais eventos. Tente novamente.';
+      more.hidden = false;
+      more.textContent = 'Tentar novamente';
+    } finally { loading = false; more.disabled = false; }
+  };
+  more.onclick = async () => { more.textContent = 'Mostrar mais eventos'; await next(); };
+  await next();
+}
+
+let clientLoanMatchOperation = null;
+
+async function openClientLoanMatch(loan) {
+  const dialog = $('#client-loan-match-dialog');
+  const results = $('#client-loan-match-results');
+  const submit = $('#client-loan-match-confirm');
+  $('#client-loan-match-id').value = loan.id;
+  $('#client-loan-match-source').innerHTML = `<div><b>Dados do comodato</b><span>${esc(loan.equipment_name_original || 'Equipamento não informado')}</span></div><small>Patrimônio: ${esc(loan.asset_tag_original || '—')} · Serial: ${esc(loan.serial_original || '—')} · MAC: ${esc(loan.mac_original || '—')} · Cliente: ${esc(loan.customer_name || 'Não informado')}</small>`;
+  results.textContent = 'Buscando possíveis correspondências…';
+  submit.disabled = true;
+  dialog.showModal();
+  const { data, error } = await supabase.rpc('search_client_loan_candidates_v2', { p_loan_id:loan.id });
+  if (!dialog.open || $('#client-loan-match-id').value !== loan.id) return;
+  if (error) {
+    results.textContent = 'Não foi possível buscar correspondências. O comodato continua sem vínculo.';
+    console.error('Falha ao buscar correspondências de comodato:', error);
+    return;
+  }
+  if (!data?.length) {
+    results.textContent = 'Nenhuma correspondência encontrada. Nenhuma unidade será criada.';
+    return;
+  }
+  results.innerHTML = data.map(item => `<label class="client-loan-match-option"><input type="radio" name="client-loan-match-unit" value="${esc(item.serial_item_id)}" /><span><b>${esc(item.product_name || 'Equipamento')}</b><small>Patrimônio: ${esc(item.asset_tag || '—')} · Serial: ${esc(item.serial_number || '—')} · MAC: ${esc(item.mac_address || '—')}</small><small>Situação: ${esc(serialStatusName(item.status))} · Cliente na unidade: ${esc(item.customer_name || 'Não informado')} · Identificador: ${esc(item.match_reason || 'A conferir')}</small></span></label>`).join('');
+  results.onchange = () => { submit.disabled = !results.querySelector('input[name="client-loan-match-unit"]:checked'); };
+}
+
+$('#client-loan-match-form').onsubmit = async event => {
+  event.preventDefault();
+  const chosen = $('#client-loan-match-results input[name="client-loan-match-unit"]:checked');
+  if (!chosen) return alert('Escolha uma unidade após conferir os identificadores.');
+  if (!(await askConfirm('Confirma o vínculo explícito deste comodato com a unidade selecionada? A decisão será registrada no histórico.'))) return;
+  const button = $('#client-loan-match-confirm');
+  if (button.disabled) return;
+  const payload = { p_loan_id:$('#client-loan-match-id').value, p_serial_item_id:chosen.value };
+  clientLoanMatchOperation = clientLoanOperation(clientLoanMatchOperation, payload);
+  button.disabled = true;
+  try {
+    const { error } = await supabase.rpc('link_client_loan_unit_v2', {...payload, p_operation_id:clientLoanMatchOperation.id});
+    if (error) return alert(error.message);
+    clientLoanMatchOperation = null;
+    $('#client-loan-match-dialog').close();
+    $('#client-loan-read-dialog').close();
+    alert('Vínculo salvo com sucesso.');
+    await load();
+    view('client-loans');
+  } finally { button.disabled = false; }
+};
+
+const canConfirmImported = loan => currentUser?.role === 'admin' && loan.record_status === 'pendente_analise' && !loan.returned_at;
+let clientLoanConfirmOperation = null;
+
+async function openClientLoanConfirm(id) {
+  const { data: loan, error } = await supabase.from('client_loans').select('*').eq('id', id).maybeSingle();
+  if (error || !loan || !canConfirmImported(loan)) return alert(error?.message || 'Este comodato não está aguardando confirmação.');
+  const unit = loan.serial_item_id ? state.serialItems.find(item => item.id === loan.serial_item_id) : null;
+  $('#client-loan-confirm-form').reset();
+  $('#client-loan-confirm-id').value = loan.id;
+  $('#client-loan-confirm-customer').value = loan.customer_name || '';
+  $('#client-loan-confirm-topsapp').value = loan.topsapp_code || '';
+  $('#client-loan-confirm-source').innerHTML = `<b>${esc((unit && product(unit.product_id)?.name) || loan.equipment_name_original || 'Equipamento não informado')}</b><span>Patrimônio: ${esc(unit?.asset_tag || loan.asset_tag_original || '—')} · Serial: ${esc(unit?.serial_number || loan.serial_original || '—')} · MAC: ${esc(unit?.mac_address || loan.mac_original || '—')}</span><span>${loan.serial_item_id ? 'Equipamento vinculado ao cadastro' : 'Sem vínculo com o cadastro de equipamentos'} · Origem: ${esc(loan.source_file || 'importação')} linha ${esc(String(loan.source_row || '—'))}</span>`;
+  $('#client-loan-confirm-dialog').showModal();
+}
+
+$('#client-loan-confirm-form').onsubmit = async event => {
+  event.preventDefault();
+  const button = $('#client-loan-confirm-form button[type="submit"]');
+  if (button.disabled) return;
+  const installedAt = installationTimestamp('#client-loan-confirm-at');
+  const payload = { p_loan_id:$('#client-loan-confirm-id').value, p_installed_at:installedAt, p_customer_name:$('#client-loan-confirm-customer').value.trim(), p_topsapp_code:$('#client-loan-confirm-topsapp').value.trim(), p_note:$('#client-loan-confirm-note').value.trim() || null };
+  if (!payload.p_customer_name || !payload.p_topsapp_code) return alert('Informe o nome e o código TopSapp do cliente.');
+  if (!installedAt) return alert('Informe data e hora de instalação válidas, não futuras.');
+  button.disabled = true;
+  try {
+    if (!(await askConfirm('Você conferiu os dados e confirma este comodato como ativo?'))) return;
+    clientLoanConfirmOperation = clientLoanOperation(clientLoanConfirmOperation, payload);
+    const { error } = await supabase.rpc('confirm_imported_client_loan_v2', { ...payload, p_operation_id:clientLoanConfirmOperation.id });
+    if (error) return alert(error.message);
+    clientLoanConfirmOperation = null;
+    $('#client-loan-confirm-dialog').close();
+    $('#client-loan-read-dialog').close();
+    alert('Comodato confirmado com sucesso.');
+    await load();
+    view('client-loans');
+  } finally { button.disabled = false; }
+};
 
 const toolLabel = item => {
   const p = item && product(item.product_id);
@@ -2853,36 +3182,66 @@ const toolLabel = item => {
 };
 function activeVehicleKitItems(kitId) { return state.vehicleKitItems.filter(item => item.kit_id === kitId && !item.removed_at); }
 
-async function deleteClientLoan(id) {
-  if (currentUser?.role !== 'admin') return alert('Apenas administradores podem excluir comodatos.');
-  const loan = state.clientLoans.find(item => item.id === id);
-  if (!loan) return;
-  const serialItem = state.serialItems.find(item => item.id === loan.serial_item_id);
-  const identifier = serialItem?.asset_tag || loan.asset_tag_original || serialItem?.mac_address || loan.mac_original || serialItem?.serial_number || loan.serial_original || 'sem identificação';
-  if (!(await askConfirm(`Excluir definitivamente o comodato ${identifier}?\n\nO registro e o histórico deste comodato serão apagados. O equipamento, o estoque e o histórico de movimentações não serão alterados.`))) return;
-  const { error } = await supabase.rpc('delete_client_loan', { p_loan_id: id });
-  if (error) return alert(error.message);
-  await load();
-  view('client-loans');
-}
-
 const excelOriginalValue = value => {
   if (value == null) return null;
   if (value instanceof Date) return value.toISOString();
   return String(value);
 };
 
+const clientLoanExcelPreview = document.createElement('section');
+clientLoanExcelPreview.id = 'client-loan-excel-preview';
+clientLoanExcelPreview.hidden = true;
+clientLoanExcelPreview.innerHTML = `<label>Filtrar sugestões <select id="client-loan-excel-filter"><option value="todas">Todas</option><option value="unica">Uma sugestão</option><option value="ambigua">Ambíguas</option><option value="inexistente">Sem sugestão</option><option value="importada">Já importadas</option><option value="conflito">Possível comodato ativo</option></select></label><div class="table-wrap"><table><thead><tr><th>Linha</th><th>Equipamento e identificadores</th><th>Cliente</th><th>Sugestões</th></tr></thead><tbody id="client-loan-excel-rows"></tbody></table></div><div class="client-loan-pagination"><button type="button" class="secondary-button" id="client-loan-excel-prev">Anterior</button><span id="client-loan-excel-page"></span><button type="button" class="secondary-button" id="client-loan-excel-next">Próxima</button></div><p class="muted">Após importar, use “VER → Revisar vínculo interno” para conferir e confirmar individualmente. Nenhuma sugestão será vinculada automaticamente.</p>`;
+$('#client-loan-import-warnings').insertAdjacentElement('afterend', clientLoanExcelPreview);
+
+function renderClientLoanExcelPreview() {
+  const pending = state.clientLoanImport;
+  if (!pending?.ready) return;
+  const byRow = new Map(pending.rows.map(row => [row.source_row, row]));
+  const filtered = pending.preview.filter(row => pending.filter === 'todas'
+    || (pending.filter === 'importada' && row.already_imported)
+    || (pending.filter === 'conflito' && Number(row.active_conflict_count) > 0)
+    || row.classification === pending.filter);
+  const pages = Math.max(1, Math.ceil(filtered.length / 20));
+  pending.page = Math.min(Math.max(pending.page, 1), pages);
+  const start = (pending.page - 1) * 20;
+  const classification = {unica:'Uma sugestão', ambigua:'Ambígua', inexistente:'Sem sugestão'};
+  $('#client-loan-excel-rows').innerHTML = filtered.slice(start, start + 20).map(preview => {
+    const row = byRow.get(preview.source_row) || {};
+    const candidates = Array.isArray(preview.candidates) ? preview.candidates : [];
+    const details = candidates.map(candidate => `<li>${esc(candidate.product_name || candidate.nome || 'Equipamento')} · Patrimônio: ${esc(candidate.asset_tag || candidate.patrimonio || '—')} · Serial: ${esc(candidate.serial_number || candidate.serial || '—')} · MAC: ${esc(candidate.mac_address || candidate.mac || '—')} · ${esc(candidate.status || '—')}</li>`).join('');
+    return `<tr><td>${esc(String(preview.source_row))}</td><td><b>${esc(row.equipment_name || 'Não informado')}</b>${row.duplicate_identifier ? ' <span class="badge low">Repetida: não será importada</span>' : ''}<br><small>Patrimônio: ${esc(row.asset_tag || '—')} · Serial: ${esc(row.serial || '—')} · MAC: ${esc(row.mac || '—')}</small></td><td>${esc(row.customer_name || 'Não informado')}<br><small>TopSapp: ${esc(row.topsapp_code || '—')}</small></td><td>${esc(classification[preview.classification] || 'Não verificada')}${preview.already_imported ? '<br><small>Já importada — será ignorada</small>' : ''}${preview.duplicate_identifier ? '<br><small>Identificador repetido na planilha — requer revisão</small>' : ''}${Number(preview.active_conflict_count) > 0 ? '<br><small>Possível comodato ativo — não será importada até revisão</small>' : ''}${details ? `<details><summary>Ver possíveis unidades (${Number(preview.candidate_count) || candidates.length})</summary><ul>${details}</ul>${Number(preview.candidate_count) > candidates.length ? '<small>Exibindo até 10 sugestões.</small>' : ''}</details>` : ''}</td></tr>`;
+  }).join('') || '<tr><td colspan="4">Nenhuma linha neste filtro.</td></tr>';
+  $('#client-loan-excel-page').textContent = `Página ${pending.page} de ${pages} · ${filtered.length} linhas`;
+  $('#client-loan-excel-prev').disabled = pending.page <= 1;
+  $('#client-loan-excel-next').disabled = pending.page >= pages;
+}
+$('#client-loan-excel-filter').onchange = event => { if (state.clientLoanImport) { state.clientLoanImport.filter = event.target.value; state.clientLoanImport.page = 1; renderClientLoanExcelPreview(); } };
+$('#client-loan-excel-prev').onclick = () => { if (state.clientLoanImport) { state.clientLoanImport.page--; renderClientLoanExcelPreview(); } };
+$('#client-loan-excel-next').onclick = () => { if (state.clientLoanImport) { state.clientLoanImport.page++; renderClientLoanExcelPreview(); } };
+
 async function prepareClientLoanExcelImport(file) {
   if (!file?.name?.toLowerCase().endsWith('.xlsx')) throw new Error('Selecione o arquivo Excel no formato .xlsx.');
+  if (!crypto.subtle) throw new Error('Este navegador não oferece a verificação segura de arquivo necessária para a importação.');
+  const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+  const fileHash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
   const rows = await readXlsxSheet(file, 'Planilha');
   if (!Array.isArray(rows) || rows.length < 4) throw new Error('A aba “Planilha” não contém registros para importar.');
-  const header = rows[2].slice(0, 12).map(value => String(value || '').trim().toLocaleLowerCase('pt-BR'));
-  if (!header[0].includes('pib') || !header[1].includes('descrição') || !header[4].includes('série') || !header[11].includes('localização')) {
+  const header = rows[2].map(value => String(value || '').trim().toLocaleLowerCase('pt-BR'));
+  if (!(header[0] || '').includes('pib') || !(header[1] || '').includes('descrição') || !(header[4] || '').includes('série') || !(header[11] || '').includes('localização')) {
     throw new Error('A estrutura da aba “Planilha” não corresponde ao arquivo Controle de bens analisado.');
   }
-  const payload = rows.slice(3).map((row, index) => ({
+  const canonicalHeader = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLocaleLowerCase('pt-BR');
+  const customerColumn = header.findIndex(value => ['cliente', 'nome do cliente', 'nome cliente'].includes(canonicalHeader(value)));
+  const codeColumn = header.findIndex(value => ['topsapp', 'codigo topsapp', 'codigo do cliente', 'codigo cliente'].includes(canonicalHeader(value)));
+  const macColumn = header.findIndex(value => ['mac', 'mac address', 'endereco mac'].includes(canonicalHeader(value)));
+  let numericIdentifiers = 0;
+  const payload = rows.slice(3).map((row, index) => {
+    if (typeof row[0] === 'number' || typeof row[4] === 'number' || (codeColumn >= 0 && typeof row[codeColumn] === 'number')) numericIdentifiers++;
+    return {
     source_row: index + 4,
-    asset_tag: typeof row[0] === 'number' ? String(row[0]).padStart(4, '0') : excelOriginalValue(row[0]),
+    _file_sha256: fileHash,
+    asset_tag: excelOriginalValue(row[0]),
     equipment_name: excelOriginalValue(row[1]),
     brand: excelOriginalValue(row[2]),
     invoice_number: excelOriginalValue(row[3]),
@@ -2894,37 +3253,88 @@ async function prepareClientLoanExcelImport(file) {
     asset_condition: excelOriginalValue(row[9]),
     situation: excelOriginalValue(row[10]),
     location: excelOriginalValue(row[11]),
+    customer_name: customerColumn >= 0 ? excelOriginalValue(row[customerColumn]) : null,
+    topsapp_code: codeColumn >= 0 ? excelOriginalValue(row[codeColumn]) : null,
     model: null,
-    mac: null,
-    city: null
-  })).filter(row => Object.entries(row).some(([key, value]) => key !== 'source_row' && value != null && value !== ''));
+    mac: macColumn >= 0 ? excelOriginalValue(row[macColumn]) : null,
+    city: null,
+    headers_original: rows[2].map(excelOriginalValue),
+    columns_original: row.map(excelOriginalValue)
+  }; }).filter(row => row.columns_original.some(value => value != null && value !== ''));
   const assetCounts = new Map();
   const serialCounts = new Map();
+  const macCounts = new Map();
   payload.forEach(row => {
     if (row.asset_tag) assetCounts.set(normalizedScanCode(row.asset_tag), (assetCounts.get(normalizedScanCode(row.asset_tag)) || 0) + 1);
     if (row.serial) serialCounts.set(normalizedScanCode(row.serial), (serialCounts.get(normalizedScanCode(row.serial)) || 0) + 1);
+    if (row.mac) macCounts.set(normalizedScanCode(row.mac), (macCounts.get(normalizedScanCode(row.mac)) || 0) + 1);
   });
   const duplicateAssets = [...assetCounts.values()].filter(count => count > 1).length;
   const duplicateSerials = [...serialCounts.values()].filter(count => count > 1).length;
+  const duplicateMacs = [...macCounts.values()].filter(count => count > 1).length;
   payload.forEach(row => {
     const repeatedAsset = row.asset_tag && (assetCounts.get(normalizedScanCode(row.asset_tag)) || 0) > 1;
     const repeatedSerial = row.serial && (serialCounts.get(normalizedScanCode(row.serial)) || 0) > 1;
-    row.duplicate_identifier = Boolean(repeatedAsset || repeatedSerial);
+    const repeatedMac = row.mac && (macCounts.get(normalizedScanCode(row.mac)) || 0) > 1;
+    row.duplicate_identifier = Boolean(repeatedAsset || repeatedSerial || repeatedMac);
   });
-  state.clientLoanImport = { fileName: file.name, sheet: 'Planilha', rows: payload };
-  $('#client-loan-import-summary').innerHTML = `<b>${payload.length.toLocaleString('pt-BR')} linhas prontas para importação aditiva.</b><br>As colunas PIB, descrição, marca, série e localização serão preservadas como vieram do Excel. O arquivo não contém MAC nem cidade; esses campos ficarão vazios, sem suposição.`;
+  if (!payload.length) throw new Error('A planilha não contém linhas preenchidas para importar.');
+  const preparedImport = { fileName: file.name, sheet: 'Planilha', rows: payload, preview:[], page:1, filter:'todas', ready:false };
+  state.clientLoanImport = preparedImport;
+  $('#client-loan-import-summary').textContent = `Consultando correspondências para ${payload.length.toLocaleString('pt-BR')} linhas, sem criar vínculos…`;
   const warnings = $('#client-loan-import-warnings');
   warnings.hidden = false;
-  warnings.textContent = `${duplicateAssets} grupos de patrimônio e ${duplicateSerials} grupos de serial repetidos serão mantidos, identificados e enviados para análise. “Localização” não será convertida automaticamente em cliente.`;
+  warnings.textContent = `${duplicateAssets} grupos de patrimônio, ${duplicateSerials} de serial e ${duplicateMacs} de MAC repetidos: essas linhas NÃO serão importadas até a revisão do arquivo. “Localização” não será convertida automaticamente em cliente.${numericIdentifiers ? ' Patrimônio, serial ou código TopSapp numérico pode não preservar zeros de formatação do Excel; confira os valores originais.' : ''}`;
+  const submit = $('#client-loan-import-form button[type="submit"]');
+  submit.disabled = true;
+  const preview = $('#client-loan-excel-preview');
+  preview.hidden = true;
+  $('#client-loan-excel-filter').value = 'todas';
   $('#client-loan-import-dialog').showModal();
+  try {
+    const results = [];
+    for (let index = 0; index < payload.length; index += 600) {
+      const batches = [0, 200, 400].map(offset => payload.slice(index + offset, index + offset + 200)).filter(batch => batch.length);
+      const responses = await Promise.all(batches.map(batch => supabase.rpc('preview_client_loans_excel_v2', {
+        p_source_file:file.name, p_source_sheet:'Planilha', p_rows:batch
+      })));
+      responses.forEach(response => {
+        if (response.error) throw response.error;
+        if (!Array.isArray(response.data)) throw new Error('Resposta inválida na prévia das correspondências.');
+        results.push(...response.data);
+      });
+    }
+    if (state.clientLoanImport !== preparedImport) return;
+    const expectedRows = new Set(payload.map(row => row.source_row));
+    const returnedRows = new Set(results.map(row => row.source_row));
+    if (results.length !== payload.length || returnedRows.size !== payload.length ||
+        results.some(row => !expectedRows.has(row.source_row) || !['unica','ambigua','inexistente'].includes(row.classification))) {
+      throw new Error('A prévia não retornou todas as linhas corretamente; nenhuma importação foi realizada.');
+    }
+    state.clientLoanImport.preview = results;
+    state.clientLoanImport.ready = true;
+    const counts = Object.fromEntries(['unica','ambigua','inexistente'].map(key => [key, results.filter(row => row.classification === key).length]));
+    const conflicts = results.filter(row => Number(row.active_conflict_count) > 0).length;
+    $('#client-loan-import-summary').textContent = `${payload.length.toLocaleString('pt-BR')} linhas: ${counts.unica} com uma sugestão, ${counts.ambigua} com sugestões ambíguas, ${counts.inexistente} sem sugestão e ${conflicts} com possível comodato ativo. Nenhum equipamento será associado automaticamente.`;
+    preview.hidden = false;
+    renderClientLoanExcelPreview();
+    submit.disabled = false;
+  } catch (error) {
+    if (state.clientLoanImport !== preparedImport) return;
+    state.clientLoanImport = null;
+    $('#client-loan-import-summary').textContent = 'Não foi possível preparar a prévia. Nenhum registro foi importado.';
+    warnings.textContent = error?.message || 'Erro ao consultar correspondências.';
+  }
 }
 
 async function importClientLoanExcelRows() {
   const pending = state.clientLoanImport;
-  if (!pending) throw new Error('Selecione novamente a planilha.');
+  if (!pending?.ready) throw new Error('Aguarde a prévia completa ou selecione novamente a planilha.');
   const submit = $('#client-loan-import-form button[type="submit"]');
   submit.disabled = true;
-  const totals = { importados: 0, ignorados: 0, associados: 0, ambiguos: 0 };
+  const totals = { importados: 0, ignorados: 0, associados: 0, ambiguos: 0, conflitos:0, repetidas:0 };
+  const conflictRows = [];
+  let completedBatches = 0;
   try {
     for (let index = 0; index < pending.rows.length; index += 200) {
       const { data, error } = await supabase.rpc('import_client_loans_from_excel', {
@@ -2934,12 +3344,27 @@ async function importClientLoanExcelRows() {
       });
       if (error) throw error;
       Object.keys(totals).forEach(key => { totals[key] += Number(data?.[key] || 0); });
+      if (Array.isArray(data?.linhas_conflitantes)) conflictRows.push(...data.linhas_conflitantes);
+      completedBatches++;
+    }
+    await load();
+    view('client-loans');
+    if (conflictRows.length) {
+      const conflicts = new Set(conflictRows.map(Number));
+      pending.preview.forEach(row => { if (conflicts.has(Number(row.source_row))) row.active_conflict_count = Math.max(Number(row.active_conflict_count) || 0, 1); });
+      pending.filter = 'conflito';
+      pending.page = 1;
+      $('#client-loan-excel-filter').value = 'conflito';
+      $('#client-loan-import-summary').textContent = `Importados sem vínculo: ${totals.importados}. Já existentes ignorados: ${totals.ignorados}. Repetidas não importadas: ${totals.repetidas}. ${totals.conflitos} linha(s) com possível conflito NÃO foram importadas e permanecem abaixo para revisão. O arquivo original não foi alterado.`;
+      renderClientLoanExcelPreview();
+      return;
     }
     $('#client-loan-import-dialog').close();
     state.clientLoanImport = null;
-    await load();
-    view('client-loans');
-    alert(`Importação concluída com segurança. Importados: ${totals.importados}. Já existentes ignorados: ${totals.ignorados}. Associados: ${totals.associados}. Ambíguos: ${totals.ambiguos}.`);
+    alert(`Importação concluída. Importados sem vínculo automático: ${totals.importados}. Já existentes ignorados: ${totals.ignorados}. Ambíguos para revisão: ${totals.ambiguos}. Repetidas no arquivo, não importadas: ${totals.repetidas}.`);
+  } catch (error) {
+    if (completedBatches) throw new Error(`A importação parou após ${completedBatches} lote(s): ${totals.importados} linha(s) já foram registradas e não foram desfeitas. Reenvie o mesmo arquivo para continuar sem duplicar. Detalhe: ${error?.message || 'erro desconhecido'}`);
+    throw error;
   } finally {
     submit.disabled = false;
   }
@@ -2996,12 +3421,29 @@ function openLoanReturn(id) {
   $('#return-loan-dialog').showModal();
 }
 
+function installationTimestamp(selector) {
+  const value = new Date($(selector).value);
+  return Number.isFinite(value.getTime()) && value <= new Date() ? value.toISOString() : null;
+}
+
 function openClientLoanReturn(id) {
   const loan = state.clientLoans.find(item => item.id === id), serialItem = loan && state.serialItems.find(item => item.id === loan.serial_item_id), itemProduct = serialItem && product(serialItem.product_id);
   if (!loan) return;
   $('#return-client-loan-form').reset();
   $('#return-client-loan-id').value = loan.id;
-  $('#return-client-loan-item').innerHTML = `<b>${esc(itemProduct?.name || 'Equipamento')}</b><span>Cliente: ${esc(loan.customer_name)} · MAC: ${esc(serialItem?.mac_address || '—')} · Serial: ${esc(serialItem?.serial_number || '—')}</span>`;
+  const condition = $('#return-client-condition'), lab = $('#return-client-lab');
+  lab.innerHTML = '<option value="">Selecione a oficina</option>' + state.locations.filter(l => l.active && l.location_type === 'laboratorio').map(l => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join('');
+  condition.onchange = () => {
+    const workshop = !!loan.serial_item_id && ['analise','defeito'].includes(condition.value);
+    lab.parentElement.hidden = !workshop;
+    lab.parentElement.style.display = workshop ? '' : 'none';
+    lab.disabled = !workshop;
+    lab.required = workshop;
+    $('#return-client-impact').textContent = !loan.serial_item_id ? 'Sem vínculo interno: não altera estoque.' :
+      workshop ? 'O saldo só aumenta após aprovação na oficina.' : condition.value === 'bom' ? 'A unidade volta ao estoque central.' : '';
+  };
+  condition.onchange();
+  $('#return-client-loan-item').innerHTML = `<b>${esc(itemProduct?.name || loan.equipment_name_original || 'Equipamento')}</b><span>${esc(loanIdentification(serialItem?.asset_tag || loan.asset_tag_original, loan.topsapp_code, loan.customer_name))}</span><span>MAC: ${esc(serialItem?.mac_address || loan.mac_original || '—')} · Serial: ${esc(serialItem?.serial_number || loan.serial_original || '—')}</span>`;
   $('#return-client-loan-dialog').showModal();
 }
 
@@ -3624,17 +4066,17 @@ $('#add-loan').onclick = () => {
 $('#add-client-loan').onclick = async () => {
   try { await ensureReadData(['serialItems']); } catch (error) { return alert('Não foi possível carregar os equipamentos. Tente novamente.'); }
   if (state.clientLoansLoadError) return alert('Não foi possível carregar os comodatos. Tente novamente.');
-  if (!state.serialItems.some(item => item.status === 'disponivel')) return alert('Cadastre uma ONU, roteador ou outra unidade rastreável disponível antes de registrar um comodato.');
   $('#client-loan-form').reset();
+  updateClientLoanNoUnit();
   setClientLoanError('');
   const issuedAt = $('#client-loan-issued-at');
-  if (issuedAt) issuedAt.value = new Date().toISOString().slice(0, 10);
+  if (issuedAt) issuedAt.value = localDateTimeInputValue();
   renderClientLoans();
   renderClientLoanFormSummary();
   $('#client-loan-dialog').showModal();
   $('#client-loan-search')?.focus();
 };
-$('#import-client-loans').onclick = () => $('#client-loans-file').click();
+$('#import-client-loans').onclick = () => { if (CLIENT_LOAN_IMPORT_ENABLED) $('#client-loans-file').click(); };
 $('#client-loans-file').onchange = async event => {
   const file = event.target.files?.[0];
   event.target.value = '';
@@ -3686,9 +4128,9 @@ $('#add-dashboard-reminder').onclick = () => $('#reminder-dialog').showModal();
 if ($('#add-material-request')) $('#add-material-request').onclick = () => $('#material-request-dialog').showModal();
 $('#technician-pending-action').onchange = updateTechnicianPendingAction;
 $('#technician-pending-form').onsubmit = submitTechnicianPending;
-$('#delete-serial-history').onclick = () => deleteSerialHistory($('#delete-serial-history').dataset.serialItemId);
 $('#delete-serial-item').onclick = () => deleteSerialItem($('#delete-serial-item').dataset.serialItemId);
 async function logout() {
+  document.querySelector('#installed-review').close();
   if (!(await askConfirm('Deseja sair da conta?'))) return;
   const { error } = await supabase.auth.signOut();
   if (error) return alert(error.message);
@@ -3890,11 +4332,16 @@ document.querySelectorAll('[data-client-loan-tab]').forEach(button => button.onc
 });
 document.querySelectorAll('[data-client-loan-card-filter]').forEach(card => card.onclick = () => {
   const filter = card.dataset.clientLoanCardFilter;
-  if (!filter) return;
   $('#client-loan-status-filter').value = filter;
   document.querySelectorAll('[data-client-loan-tab]').forEach(item => item.classList.toggle('active', item.dataset.clientLoanTab === filter));
   loadClientLoansPage({ resetPage:true });
 });
+document.querySelectorAll('[data-client-loan-card-filter],[data-client-loan-waiting]').forEach(card => {
+  card.setAttribute('role', 'button'); card.tabIndex = 0;
+  card.onkeydown = event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); card.click(); } };
+});
+document.querySelector('[data-client-loan-waiting]').onclick = () => { $('#client-loan-waiting').hidden = false; renderClientLoanWaiting(); $('#client-loan-waiting').scrollIntoView({ block:'nearest' }); };
+$('#client-loans-table').onkeydown = event => { if ((event.key === 'Enter' || event.key === ' ') && event.target.matches('[data-client-loan-row]')) { event.preventDefault(); event.target.click(); } };
 $('#client-loan-prev').onclick = () => { if (clientLoanPage > 1) { clientLoanPage--; loadClientLoansPage(); } };
 $('#client-loan-next').onclick = () => { if (clientLoanPage * clientLoanPageSize < clientLoanTotal) { clientLoanPage++; loadClientLoansPage(); } };
 const clientLoanItem = $('#client-loan-item');
@@ -3963,6 +4410,7 @@ function renderMovementBatch() {
   $('#movement-batch-hint').hidden = count > 0;
   $('#movement-batch-list').innerHTML = movementBatch.map(item => `<li class="movement-batch-item" data-batch-id="${esc(item.id)}"><div class="movement-batch-main"><strong>${esc(product(item.product_id)?.name || 'Equipamento')}</strong><span class="movement-batch-ids">${movementBatchLabel(item)}</span>${item.error ? `<em class="movement-batch-error">${esc(item.error)}</em>` : ''}</div><button type="button" class="movement-batch-remove" data-batch-remove="${esc(item.id)}" aria-label="Remover da lista">×</button></li>`).join('');
   // Com itens na lista, produto e quantidade do formulário não são usados: não podem travar o envio.
+  updateMovementDeadlineVisibility();
   $('#movement-product').required = !hasItems;
   $('#movement-quantity').required = !hasItems;
   const submit = $('#movement-submit');
@@ -3972,6 +4420,8 @@ function renderMovementBatch() {
   }
 }
 async function submitMovementBatch(event) {
+  const purpose = $('#withdrawal-purpose').value;
+  if (!purpose) return alert('Informe a finalidade da retirada.');
   const technician = $('#movement-person').value.trim();
   if (!technician) return alert('Informe o técnico destinatário.');
   if (state.technicianPendenciesLoadError) return alert('Não foi possível carregar as pendências dos técnicos. Tente novamente.');
@@ -3985,7 +4435,8 @@ async function submitMovementBatch(event) {
   let failed = 0;
   try {
     for (const item of [...movementBatch]) {
-      const { error } = await supabase.rpc('record_integrated_technician_movement', {
+      const { error } = await supabase.rpc('record_technician_withdrawal_v2', {
+        p_purpose: purpose,
         p_product_id: item.product_id, p_quantity: 1, p_technician: technician,
         p_withdrawn_at: withdrawnAt.toISOString(), p_due_at: dueAt.toISOString(),
         p_work_order: $('#movement-work-order').value.trim() || null, p_note: $('#movement-note').value || null,
@@ -4019,8 +4470,11 @@ const movementUnitIsIdentified = unit => Boolean(unit.mac || unit.serial_number 
 function updateMovementDeadlineVisibility(clearWhenHidden = false) {
   const hasTrackedProduct = $('#movement-type').value === 'saida'
     && $('#movement-holder-type').value === 'tecnico'
-    && product($('#movement-product').value)?.tracking_mode === 'serializado';
+    && (movementBatch.length > 0 || product($('#movement-product').value)?.tracking_mode === 'serializado');
   $('#movement-deadline-section').hidden = true;
+  $('#withdrawal-purpose-field').hidden = !hasTrackedProduct;
+  $('#withdrawal-purpose').disabled = !hasTrackedProduct;
+  $('#withdrawal-purpose').required = hasTrackedProduct;
   $('#movement-withdrawn-at').required = hasTrackedProduct;
   $('#movement-due-at').required = hasTrackedProduct;
   if (hasTrackedProduct) {
@@ -4071,6 +4525,7 @@ function updateMovementMode() {
   $('#movement-destination-label').textContent = 'Destino';
   $('#movement-person-label').textContent = isInstallation ? 'Técnico responsável *' : technicianExit ? 'Técnico destinatário *' : 'Responsável / destino *';
   $('#movement-installation-fields').hidden = !isInstallation;
+  if (isInstallation) $('#movement-more').open = true;
   $('#movement-installation-customer').required = false;
   $('#movement-mode-help').textContent = isInstallation
       ? serializedInstallation
@@ -4148,8 +4603,10 @@ $('#product-form').onsubmit = async event => {
     event.target.reset(); setProductImagePreview('new'); $('#product-dialog').close(); await load();
     nextView === 'epis' ? showEpis() : view('products');
   } catch (error) {
-    if (uploadedImagePath && !productSaved) {
-      try { await removeProductImage(uploadedImagePath); } catch (removeError) { console.warn('Não foi possível remover a foto enviada:', removeError.message); }
+    if (productSaved) return alert('Produto salvo. Atualize a tela antes de continuar.');
+    if (uploadedImagePath) {
+      console.warn('Conferir vínculo da imagem antes de remover:', uploadedImagePath);
+      return alert('Cadastro não confirmado. Imagem preservada. Confira antes de repetir.');
     }
     alert(`Não foi possível cadastrar o item: ${error.message}`);
   }
@@ -4160,6 +4617,7 @@ $('#edit-product-form').onsubmit = async event => {
   const id = $('#edit-product-id').value;
   const previousImagePath = editingProductImagePath;
   let uploadedImagePath = null;
+  let productSaved = false;
   try {
     const previousProduct = product(id);
     const updatedProduct = {
@@ -4176,8 +4634,16 @@ $('#edit-product-form').onsubmit = async event => {
       nextImagePath = null;
     }
     if (nextImagePath !== previousImagePath) updatedProduct.image_path = nextImagePath;
-    const { error } = await supabase.from('products').update(updatedProduct).eq('id', id);
+    const changedImage = nextImagePath !== previousImagePath;
+    let update = supabase.from('products').update(updatedProduct).eq('id', id);
+    if (changedImage) update = previousImagePath == null
+      ? update.is('image_path', null) : update.eq('image_path', previousImagePath);
+    const { data: saved, error } = changedImage
+      ? await update.select('id, image_path').single() : await update;
     if (error) throw error;
+    if (changedImage && (saved?.id !== id || saved.image_path !== nextImagePath))
+      throw new Error('Alteração de imagem não confirmada. Recarregue o produto.');
+    productSaved = true;
     if (previousImagePath && previousImagePath !== nextImagePath) {
       try { await removeProductImage(previousImagePath); } catch (removeError) { console.warn('Não foi possível remover a foto anterior:', removeError.message); }
     }
@@ -4186,8 +4652,10 @@ $('#edit-product-form').onsubmit = async event => {
     $('#edit-product-dialog').close(); await load();
     nextView === 'epis' ? showEpis() : view('products');
   } catch (error) {
+    if (productSaved) return alert('Produto salvo. Atualize a tela antes de continuar.');
     if (uploadedImagePath) {
-      try { await removeProductImage(uploadedImagePath); } catch (removeError) { console.warn('Não foi possível remover a foto enviada:', removeError.message); }
+      console.warn('Conferir vínculo da imagem antes de remover:', uploadedImagePath);
+      return alert('Edição não confirmada. Imagem preservada. Confira antes de repetir.');
     }
     alert(error.message);
   }
@@ -4205,6 +4673,7 @@ $('#movement-form').onsubmit = async event => {
   const holderType = $('#movement-holder-type').value;
   const serializedTechnicianExit = operation === 'saida' && holderType === 'tecnico' && selectedProduct.tracking_mode === 'serializado';
   const serializedVehicleToolExit = operation === 'saida' && holderType === 'veiculo' && selectedProduct.tracking_mode === 'serializado' && selectedProduct.category === 'Ferramentas';
+  if (fieldUsage) return alert('A instalação é confirmada em Comodatos > Aguardando instalação.');
   const serializedUsageInstallation = fieldUsage && selectedProduct.tracking_mode === 'serializado';
   if (serializedTechnicianExit || serializedVehicleToolExit || serializedUsageInstallation) {
     if (!Number.isInteger(itemQuantity) || units.length !== itemQuantity) return alert('Informe uma quantidade inteira e os identificadores de cada unidade.');
@@ -4212,6 +4681,7 @@ $('#movement-form').onsubmit = async event => {
   }
   if (serializedUsageInstallation && itemQuantity !== 1) return alert('Registre uma unidade identificada por vez no Uso em OS.');
   const timedTechnicianExit = serializedTechnicianExit && units.some(movementUnitIsIdentified);
+  if (timedTechnicianExit && !$('#withdrawal-purpose').value) return alert('Informe a finalidade da retirada.');
   if (timedTechnicianExit && state.technicianPendenciesLoadError) return alert('Não foi possível carregar as pendências dos técnicos. Tente novamente.');
   if (serializedUsageInstallation && state.technicianPendenciesLoadError) return alert('Não foi possível carregar as pendências dos técnicos. Tente novamente.');
   const withdrawnAt = timedTechnicianExit ? new Date($('#movement-withdrawn-at').value) : null;
@@ -4245,7 +4715,7 @@ $('#movement-form').onsubmit = async event => {
       allIds.forEach(id => { const item=state.serialItems.find(entry=>entry.id===id); if(item) counts.set(item.product_id,(counts.get(item.product_id)||0)+1); });
       result = await supabase.rpc('save_vehicle_tool_kit', { p_vehicle_id:vehicle.id, p_name:kit?.name || `Kit ${vehicle.name}`, p_requirements:[...counts].map(([product_id,quantity])=>({product_id,quantity})), p_serial_item_ids:allIds, p_note:$('#movement-note').value || null });
     } else if (timedTechnicianExit) {
-      result = await supabase.rpc('record_integrated_technician_movement', { p_product_id:selectedProduct.id, p_quantity:itemQuantity, p_technician:$('#movement-person').value.trim(), p_withdrawn_at:withdrawnAt.toISOString(), p_due_at:dueAt.toISOString(), p_work_order:workOrder || null, p_note:$('#movement-note').value || null, p_units:units });
+      result = await supabase.rpc('record_technician_withdrawal_v2', { p_product_id:selectedProduct.id, p_quantity:itemQuantity, p_technician:$('#movement-person').value.trim(), p_withdrawn_at:withdrawnAt.toISOString(), p_due_at:dueAt.toISOString(), p_work_order:workOrder || null, p_note:$('#movement-note').value || null, p_units:units, p_purpose:$('#withdrawal-purpose').value });
     } else if (serializedUsageInstallation) {
       const unit = units[0];
       const matchingUnits = state.serialItems.filter(item => item.product_id === selectedProduct.id
@@ -4260,10 +4730,18 @@ $('#movement-form').onsubmit = async event => {
         && item.product_id === selectedProduct.id
         && item.technician_name.trim().toLocaleLowerCase('pt-BR') === $('#movement-person').value.trim().toLocaleLowerCase('pt-BR'));
       if (!pending) return alert('Não existe uma pendência aberta desta unidade para o técnico informado. A instalação não foi registrada.');
+      if (state.technicianPendingItems.filter(link => link.pending_id === pending.id).length !== 1) {
+        return alert('Esta pendência possui várias unidades. Solicite revisão antes de instalar.');
+      }
       const customer = $('#movement-installation-customer').value.trim();
+      const installedAt = installationTimestamp('#movement-installation-at');
+      if (!installedAt) return alert('Informe data e hora de instalação válidas, não futuras.');
+      const topsappCode = $('#movement-installation-topsapp').value.trim();
+      if (!customer || !topsappCode) return alert('Informe o nome e o código TopSapp do cliente.');
       movementOperationId ||= crypto.randomUUID();
-      result = await supabase.rpc('confirm_integrated_pending_installation', {
-        p_operation_id: movementOperationId, p_pending_id: pending.id, p_customer_name: customer || null,
+      result = await supabase.rpc('confirm_client_installation_v2', {
+        p_operation_id: movementOperationId, p_pending_id: pending.id, p_installed_at: installedAt, p_customer_name: customer || null,
+        p_topsapp_code: topsappCode,
         p_note: $('#movement-note').value.trim() || null
       });
     } else {
@@ -4529,9 +5007,36 @@ $('#edit-serial-form').onsubmit = async event => {
   view('serials');
 };
 
+let serialInstallationOperation = null;
 $('#serial-transfer-form').onsubmit = async event => {
   event.preventDefault();
   const action = $('#serial-transfer-action').value;
+  if (action === 'instalar') {
+    const customer = $('#transfer-customer').value.trim();
+    const installedAt = installationTimestamp('#transfer-at');
+    if (!installedAt) return alert('Informe data e hora de instalação válidas, não futuras.');
+    const topsapp = $('#transfer-topsapp').value.trim();
+    if (!customer || !topsapp) return alert('Informe o nome e o código TopSapp do cliente.');
+    const button = event.currentTarget.querySelector('button[type="submit"]');
+    if (button.disabled) return;
+    const payload = {
+      p_serial_item_id:$('#serial-transfer-id').value,
+      p_customer_name:customer,
+      p_installed_at:installedAt, p_topsapp_code:topsapp,
+      p_customer_reference:$('#transfer-customer-reference').value.trim() || null,
+      p_work_order:$('#transfer-work-order').value.trim() || null,
+      p_note:$('#transfer-note').value.trim() || null
+    };
+    serialInstallationOperation = clientLoanOperation(serialInstallationOperation, payload);
+    button.disabled = true;
+    try {
+      const { error } = await supabase.rpc('create_client_loan_v2', {...payload, p_operation_id:serialInstallationOperation.id});
+      if (error) return alert(error.message);
+      serialInstallationOperation = null;
+      $('#serial-transfer-dialog').close(); await load(); view('serials');
+    } finally { button.disabled = false; }
+    return;
+  }
   const { error } = await supabase.rpc('move_serial_item', {
     p_serial_item_id: $('#serial-transfer-id').value,
     p_action: action,
@@ -4587,31 +5092,113 @@ $('#return-loan-form').onsubmit = async event => {
   $('#return-loan-dialog').close(); await load(); view('loans');
 };
 
+let clientLoanCreateOperation = null;
+let clientLoanEditOperation = null;
+let clientLoanReturnOperation = null;
+
+function clientLoanOperation(previous, payload) {
+  const key = JSON.stringify(payload);
+  return previous?.key === key ? previous : {key, id:crypto.randomUUID()};
+}
+
+const clientLoanNoUnitFields = document.createElement('div');
+clientLoanNoUnitFields.innerHTML = `<label class="client-loan-no-unit-choice"><input id="client-loan-no-unit" type="checkbox" /> Registrar sem vínculo com o cadastro interno</label><div id="client-loan-original-fields" hidden><p class="muted">Informe os dados conhecidos. Nenhum equipamento será criado no estoque.</p><label>Nome do equipamento <input id="client-loan-original-name" placeholder="Descrição do equipamento" /></label><div class="split"><label>Patrimônio <input id="client-loan-original-asset" /></label><label>Serial <input id="client-loan-original-serial" /></label></div><label>MAC <input id="client-loan-original-mac" /></label></div>`;
+$('#client-loan-selected-item').insertAdjacentElement('afterend', clientLoanNoUnitFields);
+function updateClientLoanNoUnit() {
+  const withoutUnit = $('#client-loan-no-unit').checked;
+  $('#client-loan-original-fields').hidden = !withoutUnit;
+  $('#client-loan-original-name').required = withoutUnit;
+  $('#client-loan-item').required = !withoutUnit;
+  renderClientLoanFormSummary();
+}
+$('#client-loan-no-unit').onchange = updateClientLoanNoUnit;
+['client-loan-original-name','client-loan-original-asset','client-loan-original-serial','client-loan-original-mac'].forEach(id => { $('#' + id).oninput = renderClientLoanFormSummary; });
+
+function openClientLoanEditor(id) {
+  const loan = state.clientLoans.find(item => item.id === id);
+  if (!loan) return alert('Comodato não encontrado na página atual.');
+  $('#client-loan-edit-id').value = loan.id;
+  $('#client-loan-edit-customer').value = loan.customer_name || '';
+  $('#client-loan-edit-topsapp').value = loan.topsapp_code || '';
+  $('#client-loan-edit-note').value = '';
+  $('#client-loan-edit-all').checked = false;
+  $('#client-loan-edit-all-group').hidden = currentUser?.role !== 'admin' || !loan.topsapp_code;
+  $('#client-loan-edit-dialog').showModal();
+}
+
+$('#client-loan-edit-form').onsubmit = async event => {
+  event.preventDefault();
+  const payload = {p_loan_id:$('#client-loan-edit-id').value, p_customer_name:$('#client-loan-edit-customer').value.trim(), p_topsapp_code:$('#client-loan-edit-topsapp').value.trim(), p_note:$('#client-loan-edit-note').value.trim() || null};
+  if (!payload.p_customer_name || !payload.p_topsapp_code) return alert('Informe o nome e o código TopSapp do cliente.');
+  const button = event.currentTarget.querySelector('button[type="submit"]');
+  if (button.disabled) return;
+  // Correção em lote: só o nome muda; o código continua o do comodato aberto.
+  const renameAll = !$('#client-loan-edit-all-group').hidden && $('#client-loan-edit-all').checked;
+  const current = state.clientLoans.find(item => item.id === payload.p_loan_id);
+  if (renameAll && payload.p_topsapp_code !== String(current?.topsapp_code || '').trim()) {
+    return alert('Para corrigir o nome em todos os comodatos, não altere o código TopSapp.');
+  }
+  const question = renameAll
+    ? `Corrigir o nome em TODOS os comodatos ativos do código ${payload.p_topsapp_code}? Os encerrados não mudam.`
+    : 'Confirma a alteração dos dados do cliente deste comodato?';
+  if (!(await askConfirm(question))) return;
+  button.disabled = true;
+  const rpcName = renameAll ? 'rename_client_loans_v2' : 'update_client_loan_customer_v2';
+  const params = renameAll
+    ? { p_topsapp_code: payload.p_topsapp_code, p_customer_name: payload.p_customer_name, p_note: payload.p_note }
+    : payload;
+  clientLoanEditOperation = clientLoanOperation(clientLoanEditOperation, { rpcName, ...params });
+  try {
+    const {data, error} = await supabase.rpc(rpcName, {...params, p_operation_id:clientLoanEditOperation.id});
+    if (error) return alert(error.message);
+    clientLoanEditOperation = null;
+    $('#client-loan-edit-dialog').close();
+    alert(renameAll && Number(data) > 0 ? `Nome salvo em ${Number(data)} comodato(s).` : 'Dados do cliente salvos com sucesso.');
+    await loadClientLoansPage();
+    await loadClientLoanMetrics();
+  } finally { button.disabled = false; }
+};
+
 $('#client-loan-form').onsubmit = async event => {
   event.preventDefault();
-  const itemId = $('#client-loan-item').value;
+  const withoutUnit = $('#client-loan-no-unit').checked;
+  const itemId = withoutUnit ? null : $('#client-loan-item').value;
   const customerName = $('#client-loan-customer-name').value.trim();
+  const installedAt = installationTimestamp('#client-loan-issued-at');
+  if (!installedAt) return setClientLoanError('Informe data e hora de instalação válidas, não futuras.');
+  const topsappCode = $('#client-loan-topsapp').value.trim();
   const serialItem = state.serialItems.find(item => item.id === itemId);
 
-  if (!serialItem) return setClientLoanError('Localize e selecione um equipamento disponível para registrar o comodato.');
-  if (!['disponivel', 'com_colaborador', 'com_veiculo'].includes(serialItem.status)) return setClientLoanError('O equipamento precisa estar no almoxarifado, com um técnico ou em um veículo.');
+  if (!withoutUnit && !serialItem) return setClientLoanError('Localize e selecione um equipamento disponível ou escolha registrar sem vínculo interno.');
+  if (!withoutUnit && !['disponivel', 'com_colaborador', 'com_veiculo'].includes(serialItem.status)) return setClientLoanError('O equipamento precisa estar no almoxarifado, com um técnico ou em um veículo.');
+  if (withoutUnit && !$('#client-loan-original-name').value.trim()) return setClientLoanError('Informe o nome do equipamento.');
   if (!customerName) return setClientLoanError('Informe o nome do cliente antes de registrar o comodato.');
+  if (!topsappCode) return setClientLoanError('Informe o código TopSapp do cliente.');
 
   setClientLoanError('');
   const submitButton = $('#client-loan-form button[type="submit"]');
   submitButton.disabled = true;
   try {
-    const { error } = await supabase.rpc('create_client_loan', {
-      p_serial_item_id: itemId,
+    const payload = {
+      p_serial_item_id: itemId, p_installed_at: installedAt,
       p_customer_name: customerName,
+      p_topsapp_code: topsappCode,
       p_customer_document: $('#client-loan-document').value.trim() || null,
       p_customer_phone: $('#client-loan-phone').value.trim() || null,
       p_customer_address: $('#client-loan-address').value.trim() || null,
       p_customer_reference: $('#client-loan-reference').value.trim() || null,
-      p_note: $('#client-loan-note').value.trim() || null
-    });
+      p_note: $('#client-loan-note').value.trim() || null,
+      p_equipment_name: withoutUnit ? $('#client-loan-original-name').value.trim() : null,
+      p_asset_tag: withoutUnit ? $('#client-loan-original-asset').value.trim() || null : null,
+      p_serial_number: withoutUnit ? $('#client-loan-original-serial').value.trim() || null : null,
+      p_mac_address: withoutUnit ? $('#client-loan-original-mac').value.trim() || null : null
+    };
+    clientLoanCreateOperation = clientLoanOperation(clientLoanCreateOperation, payload);
+    const { error } = await supabase.rpc('create_client_loan_v2', {...payload, p_operation_id:clientLoanCreateOperation.id});
     if (error) throw error;
+    clientLoanCreateOperation = null;
     $('#client-loan-dialog').close();
+    alert('Comodato registrado com sucesso.');
     await load();
     view('client-loans');
   } catch (error) {
@@ -4629,14 +5216,25 @@ $('#client-loan-import-form').onsubmit = async event => {
 
 $('#return-client-loan-form').onsubmit = async event => {
   event.preventDefault();
-  const { error } = await supabase.rpc('return_client_loan', {
+  const button = event.currentTarget.querySelector('button[type="submit"]');
+  if (button.disabled) return;
+  const payload = {
     p_loan_id: $('#return-client-loan-id').value,
+    p_condition: $('#return-client-condition').value,
+    p_lab_id: $('#return-client-lab').required ? $('#return-client-lab').value : null,
     p_return_note: $('#return-client-loan-note').value.trim() || null
-  });
-  if (error) return alert(error.message);
-  $('#return-client-loan-dialog').close();
-  await load();
-  view('client-loans');
+  };
+  clientLoanReturnOperation = clientLoanOperation(clientLoanReturnOperation, payload);
+  button.disabled = true;
+  try {
+    const { error } = await supabase.rpc('return_client_loan_v2', {...payload, p_operation_id:clientLoanReturnOperation.id});
+    if (error) return alert(error.message);
+    clientLoanReturnOperation = null;
+    $('#return-client-loan-dialog').close();
+    alert('Devolução registrada com sucesso.');
+    await load();
+    view('client-loans');
+  } finally { button.disabled = false; }
 };
 
 $('#inventory-start-form').onsubmit = async event => {

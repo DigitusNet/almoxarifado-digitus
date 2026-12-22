@@ -54,6 +54,7 @@ jobs:
           set sftp:auto-confirm yes
           open -p 65002 -u "$HOSTINGER_USERNAME","$HOSTINGER_PASSWORD" sftp://$HOSTINGER_HOST
           cd public_html
-          mirror --reverse --verbose=1 --ignore-time --no-perms ./dist .
+          mirror --reverse --verbose=1 --ignore-time --no-perms --exclude-glob index.html ./dist .
+          put ./dist/index.html -o index.html
           bye
           EOF
