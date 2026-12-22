@@ -160,3 +160,11 @@ body .app-shell .sidebar #pro-nav .nav-link{padding:3px 10px;font-size:13px;line
 body .app-shell .sidebar #pro-nav .nav-link{padding:1px 10px}
 body #pro-nav .nav-group-title{display:none}
 }
+/* Menu lateral: os itens se distribuem pela altura disponível, sem sobrar espaço e sem rolagem. */
+@media(min-width:851px){
+body .app-shell .sidebar #pro-nav{min-height:0}
+body #pro-nav .nav-group{display:contents}
+body #pro-nav .nav-group[hidden]{display:none}
+body #pro-nav .nav-group-title{flex:0 0 auto;margin-top:4px}
+body .app-shell .sidebar #pro-nav .nav-link{flex:1 1 auto;max-height:64px}
+}
