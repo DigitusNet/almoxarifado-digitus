@@ -2672,8 +2672,8 @@ function clientLoanDisplayStatus(loan) {
 }
 
 // Identificação no formato pedido: PATRIMÔNIO - CÓDIGO CLIENTE - NOME CLIENTE. Partes ausentes ficam explícitas.
-// Importação oculta até ser validada no ensaio (decisão confirmada). Para liberar, mudar para true.
-const CLIENT_LOAN_IMPORT_ENABLED = false;
+// Importação liberada a pedido do responsável em 22/12/2026. Para ocultar de novo, mudar para false.
+const CLIENT_LOAN_IMPORT_ENABLED = true;
 const loanIdentification = (asset, code, customer) => [String(asset || '').trim() || 'sem patrimônio', String(code || '').trim() || 'sem código', String(customer || '').trim() || 'sem cliente'].join(' - ');
 function clientLoanIdentification(loan) {
   return loanIdentification(clientLoanInfo(loan).asset, loan.topsapp_code, loan.customer_name);
