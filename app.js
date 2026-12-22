@@ -2691,6 +2691,7 @@ function waitingInstallations() {
     .sort((a, b) => new Date(a.pending.withdrawn_at) - new Date(b.pending.withdrawn_at));
 }
 
+let waitingSearchText = '';
 async function renderClientLoanWaiting() {
   const box = $('#client-loan-waiting');
   if (!box || box.hidden) return;
@@ -2716,6 +2717,21 @@ async function renderClientLoanWaiting() {
     + (others.length
       ? `<div class="client-loan-waiting-head"><h3>Outras retiradas em aberto (${others.length})</h3></div><p class="muted">Materiais, outros usos e registros que precisam de revisão.</p>` + table(others.map(pending => row(pending, unitsOf(pending), button(pending, 'utilizado', 'Resolver'))).join(''))
       : '');
+  // Busca na própria lista; o texto digitado é mantido quando a lista recarrega.
+  if (entries.length || others.length) {
+    box.querySelector('.client-loan-waiting-head').insertAdjacentHTML('afterend', '<label class="search client-loan-waiting-search"><span>⌕</span><input type="search" data-waiting-search placeholder="Buscar por patrimônio, MAC, serial, descrição ou técnico" aria-label="Buscar em Aguardando instalação" /></label><p class="muted" data-waiting-none hidden>Nenhum resultado para esta busca.</p>');
+    const search = box.querySelector('[data-waiting-search]');
+    const plain = text => String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR');
+    const filterRows = () => {
+      waitingSearchText = search.value;
+      const term = plain(search.value.trim()), rows = [...box.querySelectorAll('tbody tr')];
+      rows.forEach(line => { line.style.display = !term || plain(line.textContent.replace(/Confirmar instalação|Devolver \(não instalado\)|Resolver/g, '')).includes(term) ? '' : 'none'; });
+      box.querySelector('[data-waiting-none]').hidden = rows.some(line => line.style.display !== 'none');
+    };
+    search.value = waitingSearchText;
+    search.oninput = filterRows;
+    filterRows();
+  }
   box.querySelectorAll('[data-pending-resolve]').forEach(item => item.onclick = () => openTechnicianPending(item.dataset.pendingResolve, item.dataset.pendingAction));
   box.querySelector('[data-waiting-close]').onclick = () => { box.hidden = true; };
 }

@@ -22,6 +22,7 @@
 #client-loan-read-details>.client-loan-identification{grid-column:1/-1}
 #client-loans .client-loan-waiting{margin:12px 0;padding:14px 16px;border:1px solid #d7e4ea;border-radius:10px;background:#fff}
 #client-loans .client-loan-waiting .client-loan-waiting-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+#client-loans .client-loan-waiting .client-loan-waiting-search{display:flex;max-width:520px;margin:0 0 10px}
 #client-loans .client-loan-waiting h3{margin:0;color:#163c57;font-size:15px}
 #client-loans .client-loan-waiting .table-wrap{max-height:260px;overflow:auto}
 #client-loans .client-loan-waiting td small{display:block;color:#6b8394}
