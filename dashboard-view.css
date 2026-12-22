@@ -125,3 +125,8 @@ main.dashboard-mode #dashboard .dashboard-loan-alert,#dashboard .dashboard-alert
 #dashboard .dashboard-pending-panel th:nth-child(3),#dashboard .dashboard-pending-panel td:nth-child(3){text-align:left}
 #dashboard .dashboard-pending-panel td:nth-child(1){font-weight:500}
 #dashboard .dashboard-pending-panel td:nth-child(1) .pending-hint{display:inline;margin-left:8px}
+
+/* Telas menores: o painel cresce conforme as linhas e quem rola é a página, sem espremer a lista. */
+main.dashboard-mode #dashboard .dashboard-operations{height:auto;min-height:0;flex:none;grid-template-rows:auto auto}
+#dashboard .dashboard-operations .dashboard-pending-panel{height:auto;min-height:0;max-height:none}
+#dashboard .dashboard-pending-panel .table-wrap{flex:none;overflow-x:auto;overflow-y:visible}
