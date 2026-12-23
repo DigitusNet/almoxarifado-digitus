@@ -1697,6 +1697,8 @@ let technicianPendingUnits = { links: 0, unit: null };
 function updateTechnicianPendingPreview() {
   const { links, unit } = technicianPendingUnits;
   const single = links === 1;
+  // O asterisco só aparece quando há equipamento identificado (aí os dois campos são obrigatórios).
+  document.querySelectorAll('[data-pending-required]').forEach(mark => { mark.hidden = links === 0; });
   ['#technician-pending-topsapp', '#technician-pending-at'].forEach(selector => {
     const label = $(selector).closest('label');
     label.hidden = links === 0;
