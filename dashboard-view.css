@@ -166,5 +166,16 @@ body .app-shell .sidebar #pro-nav{min-height:0}
 body #pro-nav .nav-group{display:contents}
 body #pro-nav .nav-group[hidden]{display:none}
 body #pro-nav .nav-group-title{flex:0 0 auto;margin-top:4px}
-body .app-shell .sidebar #pro-nav .nav-link{flex:1 1 auto;max-height:64px}
+body .app-shell .sidebar #pro-nav .nav-link{flex:1 1 0;min-height:20px;max-height:52px;padding-top:0;padding-bottom:0;overflow:hidden}
+}
+@media(min-width:851px) and (max-height:960px){
+body .app-shell>.sidebar{padding-top:10px;padding-bottom:10px;gap:8px}
+body .app-shell .sidebar #pro-nav{gap:3px}
+body .app-shell .sidebar .sidebar-footer{padding-top:8px}
+}
+@media(min-width:851px) and (max-height:700px){
+body .app-shell>.sidebar{padding-top:6px;padding-bottom:6px;gap:4px}
+body .app-shell .sidebar #pro-nav{gap:1px}
+body #pro-nav .nav-group-title{margin-top:2px;margin-bottom:1px}
+body .app-shell .sidebar .sidebar-footer{padding-top:4px}
 }
