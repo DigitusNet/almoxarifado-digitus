@@ -4013,7 +4013,17 @@ function setSelectValue(selector, value) {
   select.value = value;
 }
 
+// Primeiro acesso: quem for cadastrado a partir desta data troca a senha provisória antes de usar o sistema.
+const FIRST_PASSWORD_SINCE = Date.parse('2026-12-23T13:44:00Z');
+const mustCreatePassword = user => Date.parse(user?.created_at) >= FIRST_PASSWORD_SINCE && !user?.user_metadata?.password_changed;
+
 async function start(session) {
+  if (mustCreatePassword(session.user)) {
+    $('#reset-password-dialog h2').textContent = 'Crie sua senha';
+    $('#reset-password-dialog p.muted').textContent = 'Este é o seu primeiro acesso. Troque a senha provisória por uma senha só sua.';
+    openPasswordReset();
+    return;
+  }
   const { data: profile } = await supabase.from('profiles').select('full_name, role').eq('id', session.user.id).maybeSingle();
   currentUser = { id: session.user.id, email: session.user.email, name: profile?.full_name || '', role: profile?.role || 'tecnico' };
   const isAdmin = currentUser.role === 'admin';
@@ -5313,9 +5323,9 @@ $('#reset-password-form').onsubmit = async event => {
     errorText.hidden = false;
     return;
   }
-  const { error } = await supabase.auth.updateUser({ password });
+  const { error } = await supabase.auth.updateUser({ password, data: { password_changed: true } });
   if (error) {
-    errorText.textContent = error.message;
+    errorText.textContent = error.code === 'same_password' ? 'A nova senha precisa ser diferente da provisória.' : error.message;
     errorText.hidden = false;
     return;
   }
