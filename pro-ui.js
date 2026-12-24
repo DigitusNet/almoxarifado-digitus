@@ -14,22 +14,30 @@
       box.id = 'pro-toasts';
       box.setAttribute('role', 'status');
       box.setAttribute('aria-live', 'polite');
-      box.setAttribute('popover', 'manual');
       document.body.appendChild(box);
     }
     return box;
   }
 
-  // Com uma janela aberta, o aviso precisa ficar dentro dela e na camada de cima; senão aparece escondido atrás.
+  // Com uma janela aberta, o aviso entra dentro dela, logo acima do botão principal, sem cobrir nada.
   function place() {
     const box = document.getElementById('pro-toasts');
     if (!box) return;
-    const host = [...document.querySelectorAll('dialog:modal')].pop() || document.body;
-    const moved = box.parentNode !== host;
-    if (moved) host.appendChild(box);
-    if (!box.showPopover) return;
-    if (box.matches(':popover-open') && (moved || !box.children.length)) box.hidePopover();
-    if (box.children.length && !box.matches(':popover-open')) box.showPopover();
+    const modal = [...document.querySelectorAll('dialog:modal')].pop();
+    if (!modal) {
+      if (box.parentNode !== document.body) document.body.appendChild(box);
+      return;
+    }
+    if (!box.children.length) return;
+    let anchor = [...modal.querySelectorAll('button[type="submit"]')].filter(button => button.offsetParent).pop();
+    while (anchor && !anchor.parentElement.matches('form, dialog')) {
+      const style = getComputedStyle(anchor.parentElement);
+      if (style.display !== 'flex' || style.flexDirection !== 'row') break;
+      anchor = anchor.parentElement;
+    }
+    if (anchor) { if (box.nextElementSibling !== anchor) anchor.before(box); }
+    else if (!modal.contains(box)) (modal.firstElementChild || modal).appendChild(box);
+    box.scrollIntoView({ block: 'nearest' });
   }
   new MutationObserver(place).observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['open'] });
 
