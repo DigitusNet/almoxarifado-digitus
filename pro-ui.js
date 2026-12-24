@@ -14,15 +14,30 @@
       box.id = 'pro-toasts';
       box.setAttribute('role', 'status');
       box.setAttribute('aria-live', 'polite');
+      box.setAttribute('popover', 'manual');
       document.body.appendChild(box);
     }
     return box;
   }
 
+  // Com uma janela aberta, o aviso precisa ficar dentro dela e na camada de cima; senão aparece escondido atrás.
+  function place() {
+    const box = document.getElementById('pro-toasts');
+    if (!box) return;
+    const host = [...document.querySelectorAll('dialog:modal')].pop() || document.body;
+    const moved = box.parentNode !== host;
+    if (moved) host.appendChild(box);
+    if (!box.showPopover) return;
+    if (box.matches(':popover-open') && (moved || !box.children.length)) box.hidePopover();
+    if (box.children.length && !box.matches(':popover-open')) box.showPopover();
+  }
+  new MutationObserver(place).observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['open'] });
+
   function dismiss(toast) {
     if (!toast || !toast.isConnected) return;
     clearTimeout(toast._timer);
     toast.remove();
+    place();
   }
 
   function proToast(message, kind) {
@@ -41,6 +56,7 @@
     close.addEventListener('click', () => dismiss(toast));
     toast.append(body, close);
     box.appendChild(toast);
+    place();
     while (box.children.length > MAX_VISIBLE) dismiss(box.firstElementChild);
     if (type !== 'error') toast._timer = setTimeout(() => dismiss(toast), type === 'success' ? SUCCESS_MS : INFO_MS);
   }
