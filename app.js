@@ -5023,15 +5023,38 @@ const serialBatch = (() => {
   const fields = () => SERIAL_BATCH_FIELDS.filter(([key]) => panel.querySelector(`[data-batch-field="${key}"]`).checked);
   const rows = () => [...rowsBox.children].map(element => ({ element, values:Object.fromEntries([...element.querySelectorAll('input')].map(input => [input.dataset.key, input.value.trim()])) }));
   const filled = () => rows().filter(row => Object.values(row.values).some(Boolean));
+  const batchLabel = key => SERIAL_BATCH_FIELDS.find(([field]) => field === key)[1];
+  // Procura o mesmo código em outra linha, em qualquer campo, e diz exatamente qual é e onde está.
+  function showErrors() {
+    const all = rows(), places = new Map();
+    all.forEach((row, index) => Object.entries(row.values).forEach(([key, value]) => {
+      if (!value) return;
+      const code = value.toLowerCase();
+      places.set(code, [...(places.get(code) || []), { index, key }]);
+    }));
+    let repeated = false;
+    all.forEach((row, index) => {
+      row.element.querySelector('[data-batch-line]').textContent = index + 1;
+      const messages = Object.entries(row.values).filter(([, value]) => value).flatMap(([key, value]) => {
+        const other = places.get(value.toLowerCase()).find(place => place.index !== index);
+        return other ? [`${batchLabel(key)} ${value} também está na linha ${other.index + 1} (${batchLabel(other.key)}).`] : [];
+      });
+      repeated ||= messages.length > 0;
+      row.element.querySelector('[data-batch-error]').textContent = messages.join(' ') || row.element.dataset.saveError || '';
+    });
+    return repeated;
+  }
   function count() {
     const total = filled().length;
     panel.querySelector('[data-batch-count]').textContent = `${total} equipamento(s) na lista.`;
+    showErrors();
     if (isOn()) submit.textContent = total ? `Salvar ${total} unidade(s)` : 'Salvar unidades';
   }
+  let lastRead = { input: null, code: '', at: 0 };
   function addRow(values = {}) {
     const row = document.createElement('div');
     row.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;align-items:center';
-    row.innerHTML = fields().map(([key, label]) => `<input data-key="${key}" placeholder="${label}" aria-label="${label}" autocomplete="off" style="flex:1 1 0;width:0;min-width:0;margin:0" />`).join('')
+    row.innerHTML = '<small data-batch-line style="flex:0 0 18px;text-align:right"></small>' + fields().map(([key, label]) => `<input data-key="${key}" placeholder="${label}" aria-label="${label}" autocomplete="off" style="flex:1 1 0;width:0;min-width:0;margin:0" />`).join('')
       + '<button type="button" class="icon-button" data-batch-remove aria-label="Remover linha" style="flex:0 0 32px;width:32px;margin:0">×</button><small data-batch-error style="flex-basis:100%;color:#c8432d"></small>';
     row.querySelectorAll('input').forEach(input => { input.value = values[input.dataset.key] || ''; });
     rowsBox.append(row);
@@ -5058,7 +5081,7 @@ const serialBatch = (() => {
     if (!fields().length) event.target.checked = true;
     rebuild();
   };
-  rowsBox.oninput = count;
+  rowsBox.oninput = event => { delete event.target.parentElement.dataset.saveError; count(); };
   rowsBox.onclick = event => {
     const remove = event.target.closest('[data-batch-remove]');
     if (!remove) return;
@@ -5073,9 +5096,19 @@ const serialBatch = (() => {
     const next = inputs[inputs.indexOf(event.target) + 1];
     if (event.key === 'Tab' && next) return;
     event.preventDefault();
+    // O leitor às vezes dispara duas vezes no mesmo código: a segunda leitura seguida é descartada.
+    const code = event.target.value.trim().toLowerCase(), now = performance.now();
+    if (event.key === 'Enter' && code && lastRead.input !== event.target && lastRead.code === code && now - lastRead.at < 1500) {
+      event.target.value = '';
+      lastRead.at = now;
+      count();
+      panel.querySelector('[data-batch-count]').textContent += ' Leitura dupla ignorada.';
+      return;
+    }
+    lastRead = { input: event.target, code, at: now };
     if (next) return next.focus();
     const row = event.target.parentElement;
-    if ([...row.querySelectorAll('input')].some(input => input.value.trim())) addRow().querySelector('input').focus();
+    if ([...row.querySelectorAll('input')].some(input => input.value.trim())) { addRow().querySelector('input').focus(); count(); }
   };
   form.addEventListener('reset', () => setTimeout(() => { rowsBox.replaceChildren(); sync(); }));
 
@@ -5084,16 +5117,12 @@ const serialBatch = (() => {
     const list = filled();
     if (!$('#serial-product').value) return alert('Selecione o item.');
     if (!list.length) return alert('Preencha pelo menos um equipamento: leia os códigos antes de salvar.');
-    const seen = new Set();
-    let repeated = false;
-    list.forEach(row => {
-      const keys = Object.entries(row.values).filter(([, value]) => value).map(([key, value]) => `${key}:${value.toLowerCase()}`);
-      const duplicate = keys.some(key => seen.has(key));
-      row.element.querySelector('[data-batch-error]').textContent = duplicate ? 'Código repetido na lista. Corrija ou remova esta linha.' : '';
-      keys.forEach(key => seen.add(key));
-      repeated ||= duplicate;
-    });
-    if (repeated) return alert('Há códigos repetidos na lista. Corrija as linhas marcadas.');
+    if (showErrors()) return alert('Há códigos repetidos na lista. Cada linha marcada mostra qual é o código e onde ele se repete.');
+    const incomplete = list.filter(row => Object.values(row.values).some(value => !value));
+    if (incomplete.length) {
+      const lines = incomplete.map(row => `Linha ${row.element.querySelector('[data-batch-line]').textContent}: falta ${Object.entries(row.values).filter(([, value]) => !value).map(([key]) => batchLabel(key)).join(' e ')}`);
+      if (!(await askConfirm(`Há linha(s) incompleta(s):\n${lines.join('\n')}\n\nDeseja salvar assim mesmo?`))) return;
+    }
     serialBatchSaving = true;
     submit.disabled = true;
     let saved = 0;
@@ -5112,7 +5141,11 @@ const serialBatch = (() => {
           p_notes: $('#serial-notes').value || null,
           p_add_to_stock: false
         });
-        if (error) row.element.querySelector('[data-batch-error]').textContent = error.code === '23505' ? 'Já existe um equipamento cadastrado com um destes códigos.' : error.message;
+        if (error) {
+          const key = /_mac_/.test(error.message) ? 'mac' : /_asset_/.test(error.message) ? 'asset' : /_serial_(unique|normalized)/.test(error.message) ? 'serial' : '';
+          row.element.dataset.saveError = error.code !== '23505' ? error.message
+            : key ? `${batchLabel(key)} ${row.values[key]} já está cadastrado em outro equipamento.` : 'Já existe um equipamento cadastrado com um destes códigos.';
+        }
         else { saved += 1; row.element.remove(); }
       }
     } finally {
