@@ -4224,7 +4224,7 @@ const scannerTyping = { target:null, count:0, firstAt:0, lastAt:0, resetTimer:nu
 document.addEventListener('keydown', event => {
   const target = event.target;
   const acceptsText = target instanceof HTMLInputElement && !['button','submit','checkbox','radio','date','datetime-local','number','password','file'].includes(target.type) || target instanceof HTMLTextAreaElement;
-  if (!acceptsText || target.closest('[data-batch-rows]')) return; // o cadastro em lote trata o Enter do leitor
+  if (!acceptsText || target.closest('[data-batch-rows], [data-scan-next]')) return; // o cadastro em lote trata o Enter do leitor
   const now = performance.now();
   if (event.key.length === 1 && !event.ctrlKey && !event.altKey && !event.metaKey) {
     if (scannerTyping.target !== target || now - scannerTyping.lastAt > 120) {
@@ -5161,6 +5161,34 @@ const serialBatch = (() => {
     alert(`${saved} unidade(s) cadastrada(s) com sucesso.`);
   }
   return { isOn, save };
+})();
+
+// Cadastro de uma unidade: mesma ordem e mesmo avanço automático do cadastro em lote.
+(() => {
+  const form = $('#serial-form');
+  const inputs = ['#serial-asset-tag', '#serial-mac', '#serial-number'].map(selector => $(selector));
+  const [asset, mac, serial] = inputs;
+  const split = serial.closest('.split');
+  const tool = $('#serial-tool-number')?.closest('label');
+  split.before(asset.closest('label'));
+  split.prepend(mac.closest('label'));
+  if (tool) split.after(tool);
+  let last = { input: null, code: '', at: 0 };
+  inputs.forEach((input, index) => {
+    input.dataset.scanNext = '';
+    input.autocomplete = 'off';
+    input.addEventListener('keydown', event => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      const code = input.value.trim().toLowerCase(), now = performance.now();
+      // Leitura dupla do leitor: descarta a segunda.
+      if (code && last.input !== input && last.code === code && now - last.at < 1500) { input.value = ''; last.at = now; return; }
+      last = { input, code, at: now };
+      (inputs[index + 1] || form.querySelector('button[type="submit"]')).focus();
+    });
+  });
+  // Escolheu o item: já deixa o cursor pronto para a primeira leitura.
+  $('#serial-product').addEventListener('change', () => (serialBatch.isOn() ? form.querySelector('[data-batch-rows] input') : asset)?.focus());
 })();
 
 $('#serial-form').onsubmit = async event => {
