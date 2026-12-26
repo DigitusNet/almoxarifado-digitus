@@ -4224,7 +4224,7 @@ const scannerTyping = { target:null, count:0, firstAt:0, lastAt:0, resetTimer:nu
 document.addEventListener('keydown', event => {
   const target = event.target;
   const acceptsText = target instanceof HTMLInputElement && !['button','submit','checkbox','radio','date','datetime-local','number','password','file'].includes(target.type) || target instanceof HTMLTextAreaElement;
-  if (!acceptsText) return;
+  if (!acceptsText || target.closest('[data-batch-rows]')) return; // o cadastro em lote trata o Enter do leitor
   const now = performance.now();
   if (event.key.length === 1 && !event.ctrlKey && !event.altKey && !event.metaKey) {
     if (scannerTyping.target !== target || now - scannerTyping.lastAt > 120) {
@@ -4999,8 +4999,140 @@ $('#material-request-form').onsubmit = async event => {
   event.target.reset(); $('#material-request-dialog').close(); await load(); view('dashboard');
 };
 
+// Cadastro em lote: um produto, vários equipamentos lidos em sequência pelo leitor de códigos.
+const SERIAL_BATCH_FIELDS = [['asset','Patrimônio'], ['mac','MAC'], ['serial','Serial']];
+let serialBatchSaving = false;
+const serialBatch = (() => {
+  const form = $('#serial-form');
+  const toggle = document.createElement('label');
+  toggle.style.cssText = 'display:flex;align-items:center;gap:8px';
+  toggle.innerHTML = '<input type="checkbox" id="serial-batch-on" style="width:auto;margin:0" /> <span>Cadastrar vários de uma vez (lendo os códigos)</span>';
+  const panel = document.createElement('div');
+  panel.id = 'serial-batch';
+  panel.hidden = true;
+  panel.innerHTML = `<p class="muted">Marque o que vai ler em cada equipamento. O leitor passa sozinho para o próximo campo; se digitar, aperte Enter.</p>
+    <div style="display:flex;gap:18px;flex-wrap:wrap">${SERIAL_BATCH_FIELDS.map(([key, label]) => `<label style="display:flex;align-items:center;gap:6px"><input type="checkbox" data-batch-field="${key}" checked style="width:auto;margin:0" /> ${label}</label>`).join('')}</div>
+    <div data-batch-rows style="display:grid;gap:8px;max-height:36vh;overflow-y:auto;margin-top:10px"></div>
+    <p class="muted" data-batch-count></p>`;
+  form.querySelector('#serial-product').closest('label').after(toggle);
+  toggle.after(panel);
+  const rowsBox = panel.querySelector('[data-batch-rows]');
+  const submit = form.querySelector('button[type="submit"]');
+  const submitText = submit.textContent;
+  const isOn = () => toggle.querySelector('input').checked;
+  const fields = () => SERIAL_BATCH_FIELDS.filter(([key]) => panel.querySelector(`[data-batch-field="${key}"]`).checked);
+  const rows = () => [...rowsBox.children].map(element => ({ element, values:Object.fromEntries([...element.querySelectorAll('input')].map(input => [input.dataset.key, input.value.trim()])) }));
+  const filled = () => rows().filter(row => Object.values(row.values).some(Boolean));
+  function count() {
+    const total = filled().length;
+    panel.querySelector('[data-batch-count]').textContent = `${total} equipamento(s) na lista.`;
+    if (isOn()) submit.textContent = total ? `Salvar ${total} unidade(s)` : 'Salvar unidades';
+  }
+  function addRow(values = {}) {
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;align-items:center';
+    row.innerHTML = fields().map(([key, label]) => `<input data-key="${key}" placeholder="${label}" aria-label="${label}" autocomplete="off" style="flex:1 1 0;width:0;min-width:0;margin:0" />`).join('')
+      + '<button type="button" class="icon-button" data-batch-remove aria-label="Remover linha" style="flex:0 0 32px;width:32px;margin:0">×</button><small data-batch-error style="flex-basis:100%;color:#c8432d"></small>';
+    row.querySelectorAll('input').forEach(input => { input.value = values[input.dataset.key] || ''; });
+    rowsBox.append(row);
+    return row;
+  }
+  function rebuild() {
+    const current = filled();
+    rowsBox.replaceChildren();
+    current.forEach(row => addRow(row.values));
+    addRow();
+    count();
+  }
+  function sync() {
+    const on = isOn();
+    panel.hidden = !on;
+    const single = [form.querySelector('#serial-number').closest('.split'), ...['#serial-asset-tag', '#serial-tool-number', '#serial-customer', '#serial-customer-reference'].map(selector => form.querySelector(selector)?.closest('label'))];
+    single.filter(Boolean).forEach(element => { element.hidden = on; element.style.display = on ? 'none' : ''; });
+    submit.textContent = submitText;
+    if (on) { rebuild(); rowsBox.querySelector('input')?.focus(); }
+  }
+  toggle.onchange = sync;
+  panel.onchange = event => {
+    if (!event.target.matches('[data-batch-field]')) return;
+    if (!fields().length) event.target.checked = true;
+    rebuild();
+  };
+  rowsBox.oninput = count;
+  rowsBox.onclick = event => {
+    const remove = event.target.closest('[data-batch-remove]');
+    if (!remove) return;
+    remove.parentElement.remove();
+    if (!rowsBox.children.length) addRow();
+    count();
+  };
+  // Enter (ou Tab) do leitor avança; no último campo abre a linha do próximo equipamento.
+  rowsBox.onkeydown = event => {
+    if (event.target.tagName !== 'INPUT' || (event.key !== 'Enter' && !(event.key === 'Tab' && !event.shiftKey))) return;
+    const inputs = [...rowsBox.querySelectorAll('input')];
+    const next = inputs[inputs.indexOf(event.target) + 1];
+    if (event.key === 'Tab' && next) return;
+    event.preventDefault();
+    if (next) return next.focus();
+    const row = event.target.parentElement;
+    if ([...row.querySelectorAll('input')].some(input => input.value.trim())) addRow().querySelector('input').focus();
+  };
+  form.addEventListener('reset', () => setTimeout(() => { rowsBox.replaceChildren(); sync(); }));
+
+  async function save() {
+    if (serialBatchSaving) return;
+    const list = filled();
+    if (!$('#serial-product').value) return alert('Selecione o item.');
+    if (!list.length) return alert('Preencha pelo menos um equipamento: leia os códigos antes de salvar.');
+    const seen = new Set();
+    let repeated = false;
+    list.forEach(row => {
+      const keys = Object.entries(row.values).filter(([, value]) => value).map(([key, value]) => `${key}:${value.toLowerCase()}`);
+      const duplicate = keys.some(key => seen.has(key));
+      row.element.querySelector('[data-batch-error]').textContent = duplicate ? 'Código repetido na lista. Corrija ou remova esta linha.' : '';
+      keys.forEach(key => seen.add(key));
+      repeated ||= duplicate;
+    });
+    if (repeated) return alert('Há códigos repetidos na lista. Corrija as linhas marcadas.');
+    serialBatchSaving = true;
+    submit.disabled = true;
+    let saved = 0;
+    try {
+      for (const row of list) {
+        submit.textContent = `Salvando ${saved + 1} de ${list.length}…`;
+        const { error } = await supabase.rpc('register_serial_item', {
+          p_product_id: $('#serial-product').value,
+          p_serial_number: row.values.serial || null,
+          p_mac_address: row.values.mac || null,
+          p_asset_tag: row.values.asset || null,
+          p_status: $('#serial-status').value,
+          p_location_id: $('#serial-location').value || null,
+          p_customer_name: null,
+          p_customer_reference: null,
+          p_notes: $('#serial-notes').value || null,
+          p_add_to_stock: false
+        });
+        if (error) row.element.querySelector('[data-batch-error]').textContent = error.code === '23505' ? 'Já existe um equipamento cadastrado com um destes códigos.' : error.message;
+        else { saved += 1; row.element.remove(); }
+      }
+    } finally {
+      serialBatchSaving = false;
+      submit.disabled = false;
+      if (!rowsBox.children.length) addRow();
+      count();
+    }
+    const failed = list.length - saved;
+    if (saved) await load();
+    if (failed) return alert(`${saved} unidade(s) salva(s) com sucesso. ${failed} não foram salvas: veja o motivo em cada linha.`);
+    form.reset(); $('#serial-dialog').close(); view('serials');
+    alert(`${saved} unidade(s) cadastrada(s) com sucesso.`);
+  }
+  return { isOn, save };
+})();
+
 $('#serial-form').onsubmit = async event => {
   event.preventDefault();
+  if (serialBatch.isOn()) return serialBatch.save();
   const toolNumber = $('#serial-tool-number')?.value.trim() || '';
   const rpcName = toolNumber ? 'register_vehicle_tool_item' : 'register_serial_item';
   const params = {
