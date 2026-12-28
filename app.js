@@ -3909,8 +3909,15 @@ async function deleteUser(id) {
   }
 }
 
+// A aba aberta fica guardada só nesta janela do navegador, para o F5 voltar ao mesmo lugar.
+const LAST_VIEW_KEY = 'digitus-last-view', LAST_REGISTRY_KEY = 'digitus-last-registry';
+const readLastPlace = key => { try { return sessionStorage.getItem(key) || ''; } catch (_) { return ''; } };
+const saveLastPlace = (key, value) => { try { value ? sessionStorage.setItem(key, value) : sessionStorage.removeItem(key); } catch (_) { /* sem armazenamento: abre no Painel */ } };
+let viewToRestore = readLastPlace(LAST_VIEW_KEY);
+if (!document.getElementById(viewToRestore)?.classList.contains('view')) viewToRestore = '';
+
 function view(id, options = {}) {
-  const { rememberReturn = true } = options;
+  const { rememberReturn = true, loadData = true } = options;
   if (['users', 'statement'].includes(id) && currentUser?.role !== 'admin') id = 'dashboard';
   const activeView = document.querySelector('.view.active')?.id;
   if (rememberReturn && id !== 'dashboard' && activeView !== id) {
@@ -3920,10 +3927,12 @@ function view(id, options = {}) {
   document.querySelectorAll('.nav-link').forEach(button => button.classList.toggle('active', button.dataset.view === id));
   document.querySelector('main').classList.toggle('dashboard-mode', id === 'dashboard');
   $('#page-title').textContent = ({ dashboard:'Visão geral', products:'Produtos', epis:'Controle de EPIs', movement:'Movimentações', receipts:'Recebimentos', serials:'Serial / MAC', laboratory:'Oficina', loans:'Empréstimos', 'client-loans':'Comodatos', inventory:'Conferência de estoque', registry:'Cadastros', users:'Usuários', statement:'Extrato financeiro' })[id];
-  if (currentUser) return prepareActiveView();
+  if (currentUser) saveLastPlace(LAST_VIEW_KEY, id);
+  if (currentUser && loadData) return prepareActiveView();
 }
 
 document.querySelector('main').classList.add('dashboard-mode');
+if (viewToRestore) view(viewToRestore, { rememberReturn: false, loadData: false });
 window.addEventListener('popstate', () => view('dashboard', { rememberReturn: false }));
 
 function showProducts(filter = 'all') {
@@ -4068,6 +4077,8 @@ async function start(session) {
   document.querySelectorAll('[data-view="statement"]').forEach(button => { button.hidden = !isAdmin; });
   setRegistryFilter(document.querySelector('[data-registry-filter].active')?.dataset.registryFilter || 'collaborators');
   renderAccountMenu();
+  if (viewToRestore) view(viewToRestore, { rememberReturn: false, loadData: false });
+  viewToRestore = '';
   if (isAdmin) {
     renderDashboardStockValue([], true);
     void preloadDashboardStockValue();
@@ -4077,8 +4088,8 @@ async function start(session) {
 
 document.querySelectorAll('.nav-link').forEach(button => button.onclick = () => button.dataset.view === 'products' ? showProducts() : button.dataset.view === 'epis' ? showEpis() : view(button.dataset.view));
 document.querySelectorAll('[data-go]').forEach(button => button.onclick = () => button.dataset.go === 'products' ? showProducts() : button.dataset.go === 'epis' ? showEpis() : button.dataset.go === 'epis-expired' ? showEpis('expired') : view(button.dataset.go));
-document.querySelectorAll('[data-registry-filter]').forEach(button => button.onclick = () => setRegistryFilter(button.dataset.registryFilter));
-setRegistryFilter('collaborators');
+document.querySelectorAll('[data-registry-filter]').forEach(button => button.onclick = () => { setRegistryFilter(button.dataset.registryFilter); saveLastPlace(LAST_REGISTRY_KEY, button.dataset.registryFilter); });
+setRegistryFilter(document.querySelector(`[data-registry-filter="${CSS.escape(readLastPlace(LAST_REGISTRY_KEY))}"]`)?.dataset.registryFilter || 'collaborators');
 $('#add-product').onclick = () => openNewProductDialog(false);
 $('#add-epi').onclick = () => openNewProductDialog(true);
 $('#import-products').onclick = openProductImport;
@@ -4191,6 +4202,7 @@ async function logout() {
   if (error) return alert(error.message);
   setAccountMenu(false);
   currentUser = null;
+  [LAST_VIEW_KEY, LAST_REGISTRY_KEY, 'digitus-last-movement-mode'].forEach(key => saveLastPlace(key, ''));
   $('#inventory-counts-table')._draftDirty = false;
   lazyReads.invalidate();
   clientLoanAbortController?.abort();
@@ -4505,7 +4517,7 @@ async function submitMovementBatch(event) {
       event.target.reset(); $('#movement-quantity').value = 1; updateMovementMode();
     }
     await load();
-    if (!failed) view('dashboard');
+    if (!failed) alert('Movimentação salva com sucesso.');
   } finally {
     movementSubmitting = false;
     if (submitButton) { submitButton.disabled = false; submitButton.textContent = originalButtonText; }
@@ -4807,7 +4819,7 @@ $('#movement-form').onsubmit = async event => {
     const { error } = result;
     if (error) return alert(error.message);
     movementOperationId = null;
-    event.target.reset(); $('#movement-quantity').value = 1; updateMovementMode(); await load(); view('dashboard');
+    event.target.reset(); $('#movement-quantity').value = 1; updateMovementMode(); await load(); alert('Movimentação salva com sucesso.');
   } finally {
     movementSubmitting = false;
     if (submitButton) { submitButton.disabled = false; submitButton.textContent = originalButtonText; }

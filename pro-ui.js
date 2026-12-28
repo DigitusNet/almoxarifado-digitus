@@ -327,8 +327,10 @@
   const section = document.getElementById('movement');
   if (!section) return;
   const buttons = [...section.querySelectorAll('[data-movement-mode]')];
+  const MODE_KEY = 'digitus-last-movement-mode';
   const setMode = mode => {
     section.dataset.mode = mode;
+    try { sessionStorage.setItem(MODE_KEY, mode); } catch (_) { /* preferência não salva */ }
     buttons.forEach(button => {
       const on = button.dataset.movementMode === mode;
       button.setAttribute('aria-selected', String(on));
@@ -338,7 +340,9 @@
   buttons.forEach(button => button.addEventListener('click', () => setMode(button.dataset.movementMode)));
   window.proSetMovementMode = setMode;
   document.addEventListener('click', event => { if (event.target.closest('#dashboard-exits-card')) setMode('history'); });
-  setMode('register');
+  let savedMode = '';
+  try { savedMode = sessionStorage.getItem(MODE_KEY); } catch (_) { /* usa o padrão */ }
+  setMode(savedMode === 'history' ? 'history' : 'register');
 
   const tools = section.querySelector('.history-tools');
   const filters = section.querySelector('.history-filters');
