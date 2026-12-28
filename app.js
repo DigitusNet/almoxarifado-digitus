@@ -2696,7 +2696,7 @@ function waitingInstallations() {
     .sort((a, b) => new Date(a.pending.withdrawn_at) - new Date(b.pending.withdrawn_at));
 }
 
-let waitingSearchText = '';
+let waitingSearchText = ''; let waitingStatusFilter = '';
 async function renderClientLoanWaiting() {
   const box = $('#client-loan-waiting');
   if (!box || box.hidden) return;
@@ -2712,9 +2712,11 @@ async function renderClientLoanWaiting() {
   const unitsOf = pending => state.technicianPendingItems.filter(link => link.pending_id === pending.id)
     .map(link => state.serialItems.find(unit => unit.id === link.serial_item_id)).filter(Boolean);
   const identifiers = unit => [unit.mac_address && `MAC ${unit.mac_address}`, unit.serial_number && `Serial ${unit.serial_number}`].filter(Boolean).join(' · ');
-  const row = (pending, units, actions) => `<tr><td><b>${units.length ? units.map(unit => esc(unit.asset_tag || 'sem patrimônio')).join(', ') : '—'}</b><small>${esc(units.map(identifiers).filter(Boolean).join(' | '))}</small></td><td>${esc(product(pending.product_id)?.name || 'Material')}<small>Qtd. ${quantity(pending.quantity)}</small></td><td>${esc(pending.technician_name || '—')}</td><td>${date(pending.withdrawn_at)}<small>Prazo: ${date(pending.due_at)}</small></td><td class="client-loan-waiting-actions">${actions}</td></tr>`;
+  // Mesma regra de prazo do Painel.
+  const status = pending => pendingDeadlineState(pending);
+  const row = (pending, units, actions) => `<tr data-waiting-status="${status(pending).key}"><td><b>${units.length ? units.map(unit => esc(unit.asset_tag || 'sem patrimônio')).join(', ') : '—'}</b><small>${esc(units.map(identifiers).filter(Boolean).join(' | '))}</small></td><td>${esc(product(pending.product_id)?.name || 'Material')}<small>Qtd. ${quantity(pending.quantity)}</small></td><td>${esc(pending.technician_name || '—')}</td><td>${date(pending.withdrawn_at)}<small>Prazo: ${date(pending.due_at)}</small></td><td class="client-loan-waiting-status"><b>${status(pending).label}</b>${status(pending).hint ? `<small>${esc(status(pending).hint)}</small>` : ''}</td><td class="client-loan-waiting-actions">${actions}</td></tr>`;
   const button = (pending, action, label) => `<button type="button" class="secondary-button" data-pending-resolve="${esc(pending.id)}" data-pending-action="${action}">${label}</button>`;
-  const table = rows => `<div class="table-wrap"><table><thead><tr><th>Patrimônio</th><th>Descrição</th><th>Técnico</th><th>Retirada</th><th>Ações</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  const table = rows => `<div class="table-wrap"><table><thead><tr><th>Patrimônio</th><th>Descrição</th><th>Técnico</th><th>Retirada</th><th>Status</th><th>Ações</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   box.innerHTML = `<div class="client-loan-waiting-head"><h3>Aguardando instalação (${entries.length})</h3><button type="button" class="secondary-button" data-waiting-close>Fechar</button></div>`
     + (entries.length
       ? table(entries.map(({ pending, unit }) => row(pending, [unit], button(pending, 'utilizado', 'Confirmar instalação') + button(pending, 'devolvido', 'Devolver (não instalado)'))).join(''))
@@ -2724,17 +2726,24 @@ async function renderClientLoanWaiting() {
       : '');
   // Busca na própria lista; o texto digitado é mantido quando a lista recarrega.
   if (entries.length || others.length) {
-    box.querySelector('.client-loan-waiting-head').insertAdjacentHTML('afterend', '<label class="search client-loan-waiting-search"><span>⌕</span><input type="search" data-waiting-search placeholder="Buscar por patrimônio, MAC, serial, descrição ou técnico" aria-label="Buscar em Aguardando instalação" /></label><p class="muted" data-waiting-none hidden>Nenhum resultado para esta busca.</p>');
+    box.querySelector('.client-loan-waiting-head').insertAdjacentHTML('afterend', '<div class="client-loan-waiting-filters"><label class="search client-loan-waiting-search"><span>⌕</span><input type="search" data-waiting-search placeholder="Buscar por patrimônio, MAC, serial, descrição ou técnico" aria-label="Buscar em Aguardando instalação" /></label><select data-waiting-status-filter aria-label="Filtrar por status"></select></div><p class="muted" data-waiting-none hidden>Nenhum resultado para esta busca ou status.</p>');
     const search = box.querySelector('[data-waiting-search]');
+    const statusFilter = box.querySelector('[data-waiting-status-filter]');
+    const totals = [...entries.map(entry => entry.pending), ...others].reduce((sum, pending) => { const { key } = status(pending); sum[key] = (sum[key] || 0) + 1; return sum; }, {});
+    statusFilter.innerHTML = `<option value="">Todos os status (${entries.length + others.length})</option>`
+      + [['overdue', '🔴 Atrasado'], ['warning', '🟡 Vence em breve'], ['ok', '🟢 No prazo']].map(([key, label]) => `<option value="${key}">${label} (${totals[key] || 0})</option>`).join('');
     const plain = text => String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR');
     const filterRows = () => {
       waitingSearchText = search.value;
+      waitingStatusFilter = statusFilter.value;
       const term = plain(search.value.trim()), rows = [...box.querySelectorAll('tbody tr')];
-      rows.forEach(line => { line.style.display = !term || plain(line.textContent.replace(/Confirmar instalação|Devolver \(não instalado\)|Resolver/g, '')).includes(term) ? '' : 'none'; });
+      rows.forEach(line => { line.style.display = (!statusFilter.value || line.dataset.waitingStatus === statusFilter.value) && (!term || plain(line.textContent.replace(/Confirmar instalação|Devolver \(não instalado\)|Resolver/g, '')).includes(term)) ? '' : 'none'; });
       box.querySelector('[data-waiting-none]').hidden = rows.some(line => line.style.display !== 'none');
     };
     search.value = waitingSearchText;
     search.oninput = filterRows;
+    statusFilter.value = waitingStatusFilter;
+    statusFilter.onchange = filterRows;
     filterRows();
   }
   box.querySelectorAll('[data-pending-resolve]').forEach(item => item.onclick = () => openTechnicianPending(item.dataset.pendingResolve, item.dataset.pendingAction));

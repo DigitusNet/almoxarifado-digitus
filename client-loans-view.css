@@ -47,3 +47,7 @@
 }
 .client-loan-waiting-actions .secondary-button{margin:2px 8px 2px 0}
 #client-loan-waiting .table-wrap+.client-loan-waiting-head{margin-top:24px}
+#client-loans .client-loan-waiting-filters{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 10px}
+#client-loans .client-loan-waiting .client-loan-waiting-filters .client-loan-waiting-search{flex:1 1 320px;margin:0}
+#client-loans .client-loan-waiting-filters select{width:auto;min-width:210px;margin:0}
+#client-loans .client-loan-waiting-status{white-space:nowrap}
