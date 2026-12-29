@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agenda da Manicure</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px 16px; background: #fbf3f4; color: #3a2229; font: 18px/1.4 system-ui, sans-serif; }
+  main { max-width: 440px; margin: 0 auto; }
+  h1 { margin: 0 0 20px; font-size: 28px; }
+  form { background: #fff; padding: 20px; border-radius: 14px; }
+  label { display: block; margin-bottom: 16px; font-weight: 600; }
+  input { display: block; width: 100%; min-height: 48px; margin-top: 6px; padding: 10px 12px; border: 1px solid #a98790; border-radius: 8px; background: #fff; color: inherit; font: inherit; font-weight: 400; }
+  button { width: 100%; min-height: 52px; border: 0; border-radius: 8px; background: #a32a50; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+  input:focus-visible, button:focus-visible { outline: 3px solid #e08aa5; outline-offset: 2px; }
+  #aviso { min-height: 26px; margin: 16px 0 4px; font-weight: 600; }
+  #total { margin: 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Agenda da Manicure</h1>
+  <form id="formulario">
+    <label>Nome da cliente
+      <input id="nome" type="text" maxlength="80" autocomplete="off" required>
+    </label>
+    <label>Dia
+      <input id="dia" type="date" required>
+    </label>
+    <label>Hora
+      <input id="hora" type="time" required>
+    </label>
+    <button type="submit">Anotar horário</button>
+  </form>
+  <p id="aviso" role="status"></p>
+  <p id="total"></p>
+</main>
+<script>
+  // Nome da "gaveta" onde os horários ficam guardados neste aparelho.
+  const GAVETA = 'agenda-manicure';
+  const campo = id => document.getElementById(id);
+
+  function lerHorarios() {
+    return JSON.parse(localStorage.getItem(GAVETA) || '[]');
+  }
+
+  function mostrarTotal() {
+    campo('total').textContent = 'Horários guardados neste aparelho: ' + lerHorarios().length;
+  }
+
+  function hoje() {
+    const d = new Date();
+    const dois = n => String(n).padStart(2, '0');
+    return d.getFullYear() + '-' + dois(d.getMonth() + 1) + '-' + dois(d.getDate());
+  }
+
+  campo('formulario').addEventListener('submit', evento => {
+    evento.preventDefault();
+    const nome = campo('nome').value.trim();
+    const dia = campo('dia').value;
+    const hora = campo('hora').value;
+    if (!nome) {
+      campo('aviso').textContent = 'Escreva o nome da cliente.';
+      campo('nome').focus();
+      return;
+    }
+    try {
+      const horarios = lerHorarios();
+      horarios.push({ id: Date.now(), nome, dia, hora });
+      localStorage.setItem(GAVETA, JSON.stringify(horarios));
+    } catch (erro) {
+      campo('aviso').textContent = 'Não consegui guardar. O horário NÃO foi anotado.';
+      return;
+    }
+    campo('aviso').textContent = 'Anotado: ' + nome + ', dia ' + dia.split('-').reverse().join('/') + ', às ' + hora + '.';
+    campo('nome').value = '';
+    campo('hora').value = '';
+    mostrarTotal();
+  });
+
+  campo('dia').value = hoje();
+  try {
+    mostrarTotal();
+  } catch (erro) {
+    campo('aviso').textContent = 'Não consegui abrir os horários guardados neste navegador.';
+  }
+</script>
+</body>
+</html>
