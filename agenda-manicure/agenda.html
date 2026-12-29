@@ -15,7 +15,10 @@
   button { width: 100%; min-height: 52px; border: 0; border-radius: 8px; background: #a32a50; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
   input:focus-visible, button:focus-visible { outline: 3px solid #e08aa5; outline-offset: 2px; }
   #aviso { min-height: 26px; margin: 16px 0 4px; font-weight: 600; }
-  #total { margin: 0; }
+  h2 { margin: 24px 0 12px; font-size: 22px; }
+  #lista { margin: 0; padding: 0; list-style: none; }
+  #lista li { display: flex; gap: 16px; margin-bottom: 8px; padding: 14px 16px; border-radius: 8px; background: #fff; }
+  #lista span { min-width: 0; overflow-wrap: anywhere; }
 </style>
 </head>
 <body>
@@ -34,7 +37,12 @@
     <button type="submit">Anotar horário</button>
   </form>
   <p id="aviso" role="status"></p>
-  <p id="total"></p>
+  <h2>Clientes do dia</h2>
+  <label>Ver o dia
+    <input id="diaVisto" type="date">
+  </label>
+  <ul id="lista"></ul>
+  <p id="vazio" hidden>Nenhuma cliente anotada neste dia.</p>
 </main>
 <script>
   // Nome da "gaveta" onde os horários ficam guardados neste aparelho.
@@ -45,8 +53,29 @@
     return JSON.parse(localStorage.getItem(GAVETA) || '[]');
   }
 
-  function mostrarTotal() {
-    campo('total').textContent = 'Horários guardados neste aparelho: ' + lerHorarios().length;
+  // Mostra só as clientes do dia escolhido, da mais cedo para a mais tarde.
+  function mostrarDia() {
+    const doDia = lerHorarios()
+      .filter(h => h.dia === campo('diaVisto').value)
+      .sort((a, b) => a.hora.localeCompare(b.hora));
+    campo('lista').replaceChildren(...doDia.map(h => {
+      const linha = document.createElement('li');
+      const hora = document.createElement('strong');
+      const nome = document.createElement('span');
+      hora.textContent = h.hora;
+      nome.textContent = h.nome;
+      linha.append(hora, nome);
+      return linha;
+    }));
+    campo('vazio').hidden = doDia.length > 0;
+  }
+
+  function atualizarLista() {
+    try {
+      mostrarDia();
+    } catch (erro) {
+      campo('aviso').textContent = 'Não consegui abrir os horários guardados neste navegador.';
+    }
   }
 
   function hoje() {
@@ -76,15 +105,15 @@
     campo('aviso').textContent = 'Anotado: ' + nome + ', dia ' + dia.split('-').reverse().join('/') + ', às ' + hora + '.';
     campo('nome').value = '';
     campo('hora').value = '';
-    mostrarTotal();
+    campo('diaVisto').value = dia;
+    atualizarLista();
   });
 
+  campo('diaVisto').addEventListener('change', atualizarLista);
+
   campo('dia').value = hoje();
-  try {
-    mostrarTotal();
-  } catch (erro) {
-    campo('aviso').textContent = 'Não consegui abrir os horários guardados neste navegador.';
-  }
+  campo('diaVisto').value = hoje();
+  atualizarLista();
 </script>
 </body>
 </html>
