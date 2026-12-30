@@ -1,10 +1,11 @@
 import { createClient } from '@supabase/supabase-js';
+import { prepareSessionStorage } from './session-storage.js';
 import { renderPendingPanel, focusPendingPanel } from './dashboard-view.js';
 import { setupNfeBarcode } from './nfe-barcode.js';
 import { debounce, groupBy, createReadCache, InvalidatedReadError, renderWindowedBlocks, renderWindowedTable } from './read-performance.js';
 const readXlsxSheet = async (...args) => (await import('read-excel-file/browser')).readSheet(...args);
 
-const supabase = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY);
+const supabase = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY, { auth: { storage: prepareSessionStorage() } });
 let state = { products: [], movements: [], users: [], usersLoadNote: '', collaborators: [], vehicles: [], locations: [], suppliers: [], serialItems: [], serialMovements: [], toolLoans: [], clientLoans: [], clientLoansLoadError: '', receipts: [], receiptItems: [], inventorySessions: [], inventoryCounts: [], reminders: [], materialRequests: [], technicianPendencies: [], technicianPendingEvents: [], technicianPendingItems: [], technicianPendenciesLoadError: '', vehicleKits: [], vehicleKitRequirements: [], vehicleKitItems: [], vehicleKitEvents: [], vehicleKitsLoadError: '', loadStatus: { clientLoans:'idle', reminders:'idle', materialRequests:'idle', technicianPendencies:'idle' }, loadErrors: {}, productFilter: 'all', clientLoanImport: null };
 let movementSubmitting = false;
 let receiptSubmitting = false;
