@@ -197,6 +197,7 @@ const READ_PAGE_SIZE = 500;
 const lazyReads = createReadCache();
 const lazyTables = {
   movements: ['movements', 'created_at'],
+  accountNames: ['profiles', 'id'],
   serialItems: ['serial_items', 'created_at'],
   receiptItems: ['receipt_items', 'created_at'],
   technicianPendingEvents: ['technician_pending_events', 'occurred_at'],
@@ -211,7 +212,7 @@ const lazyTables = {
   vehicleKitEvents: ['vehicle_tool_kit_events', 'created_at']
 };
 const viewReads = {
-  movement: ['movements', 'serialItems', 'serialMovements', 'receipts', 'receiptItems', 'technicianPendingEvents', 'technicianPendingItems', 'vehicleKits', 'vehicleKitRequirements', 'vehicleKitItems'],
+  movement: ['accountNames', 'movements', 'serialItems', 'serialMovements', 'receipts', 'receiptItems', 'technicianPendingEvents', 'technicianPendingItems', 'vehicleKits', 'vehicleKitRequirements', 'vehicleKitItems'],
   epis: ['movements'],
   receipts: ['receipts', 'receiptItems', 'serialItems'],
   statement: ['receipts', 'receiptItems', 'movements'],
@@ -221,7 +222,7 @@ const viewReads = {
   'client-loans': [],
   inventory: ['inventorySessions', 'inventoryCounts', 'serialItems'],
 };
-const mapMovement = item => ({ id:item.id, type:item.movement_type, productId:item.product_id, quantity:item.quantity, person:item.recipient, holderType:item.holder_type || 'cliente', workOrder:item.work_order, fieldUsage:item.field_usage || false, stockImpact:item.stock_impact, stockBefore:item.stock_before, stockAfter:item.stock_after, pendingId:item.pending_id, note:item.note, createdAt:item.created_at, date:date(item.created_at) });
+const mapMovement = item => ({ id:item.id, type:item.movement_type, productId:item.product_id, quantity:item.quantity, person:item.recipient, holderType:item.holder_type || 'cliente', workOrder:item.work_order, fieldUsage:item.field_usage || false, stockImpact:item.stock_impact, stockBefore:item.stock_before, stockAfter:item.stock_after, pendingId:item.pending_id, note:item.note, createdAt:item.created_at, createdBy:item.created_by, date:date(item.created_at) });
 async function ensureReadData(keys) {
   const user = currentUser;
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -1187,7 +1188,7 @@ let movementHistoryPage = 1;
 let movementHistoryFilterSignature = '';
 const movementHistoryExpanded = new Set();
 function historyEntries() {
-  const inputs = [state.products, state.movements, state.receipts, state.receiptItems, state.serialItems, state.serialMovements, state.technicianPendencies, state.technicianPendingEvents, state.technicianPendingItems, state.locations];
+  const inputs = [state.products, state.movements, state.receipts, state.receiptItems, state.serialItems, state.serialMovements, state.technicianPendencies, state.technicianPendingEvents, state.technicianPendingItems, state.locations, state.accountNames];
   if (!historyCache || inputs.some((value, index) => historyCache.inputs[index] !== value)) {
     historyCache = { inputs, entries:buildHistoryEntries() };
   }
@@ -1214,7 +1215,7 @@ function buildHistoryEntries() {
       ? `Estoque: ${quantity(balance.stockBefore)} → ${quantity(balance.stockAfter)}`
       : movements.length === items.length && items.length ? `Estoque atualizado em ${items.length} ${items.length === 1 ? 'material' : 'materiais'}` : 'Entrada física já registrada';
     entries.push({
-      id:`receipt-${receipt.id}`, at:receipt.received_at, variant:'receipt', icon:'↓', label:'Recebimento',
+      id:`receipt-${receipt.id}`, by:receipt.created_by, at:receipt.received_at, variant:'receipt', icon:'↓', label:'Recebimento',
       title:oneItem ? `${quantity(oneItem.quantity)} ${unitName(oneItem.unit_of_measure)} — ${oneItem.product_name || product(oneItem.product_id)?.name || 'Produto'}` : `${items.length} ${items.length === 1 ? 'material recebido' : 'materiais recebidos'}`,
       subtitle:oneItem ? '' : itemSummary,
       facts:[
@@ -1238,7 +1239,7 @@ function buildHistoryEntries() {
     const types = isAdjustment ? ['ajuste'] : item.fieldUsage ? ['uso_os','instalacao'] : isTechnician ? ['tecnico'] : [item.type];
     const destinations = item.type === 'entrada' ? ['almoxarifado'] : [item.holderType || 'outro'];
     entries.push({
-      id:`movement-${item.id}`, at:item.createdAt,
+      id:`movement-${item.id}`, by:item.createdBy, at:item.createdAt,
       variant:isAdjustment ? 'admin' : item.fieldUsage ? 'installation' : isTechnician ? 'technician' : item.type === 'entrada' ? 'entry' : 'exit',
       icon:item.type === 'entrada' ? '↓' : item.fieldUsage ? '✓' : '↑', label,
       title:`${quantity(item.quantity)} ${unitName(itemProduct?.unit_of_measure)} — ${itemProduct?.name || 'Produto removido'}`,
@@ -1265,7 +1266,7 @@ function buildHistoryEntries() {
     const types = installation ? ['instalacao'] : returned ? ['devolucao'] : technician ? ['tecnico', item.action === 'transferencia' && 'transferencia'].filter(Boolean) : administrative ? ['ajuste'] : impact > 0 ? ['entrada'] : impact < 0 ? ['saida'] : ['ajuste'];
     const destinations = [installation ? 'instalacao' : item.new_status === 'disponivel' ? 'almoxarifado' : item.new_status === 'com_colaborador' ? 'tecnico' : item.new_status === 'com_veiculo' ? 'veiculo' : item.new_status === 'instalado_cliente' ? 'cliente' : 'outro'];
     entries.push({
-      id:`serial-${item.id}`, at:item.created_at,
+      id:`serial-${item.id}`, by:item.created_by, at:item.created_at,
       variant:installation ? 'installation' : returned ? 'return' : technician ? 'technician' : impact > 0 ? 'entry' : impact < 0 ? 'exit' : 'admin',
       icon:installation ? '✓' : returned || impact > 0 ? '↓' : impact < 0 ? '↑' : '⇄', label:serialActionName(item.action),
       title:itemProduct?.name || 'Equipamento removido',
@@ -1296,7 +1297,7 @@ function buildHistoryEntries() {
     const destinations = ({ retirada:['tecnico'], transferencia:['tecnico'], prorrogacao:['tecnico'], devolucao:['almoxarifado'], utilizacao:['instalacao','cliente'], termo_recebido:['cliente'] })[eventType] || ['outro'];
     const stockText = eventType === 'retirada' ? `Estoque: -${quantity(pending.quantity)}` : eventType === 'devolucao' ? `Estoque: +${quantity(pending.quantity)}` : 'Estoque: sem alteração';
     entries.push({
-      id:`pending-${event.id}`, at:event.occurred_at || event.created_at,
+      id:`pending-${event.id}`, by:event.created_by, at:event.occurred_at || event.created_at,
       variant:['utilizacao','termo_recebido'].includes(eventType) ? 'installation' : eventType === 'devolucao' ? 'return' : ['retirada','transferencia'].includes(eventType) ? 'technician' : 'admin',
       icon:['utilizacao','termo_recebido'].includes(eventType) ? '✓' : eventType === 'devolucao' ? '↓' : eventType === 'retirada' ? '↑' : '⇄', label,
       title:`${quantity(pending.quantity)} ${unitName(itemProduct?.unit_of_measure)} — ${itemProduct?.name || 'Material'}`,
@@ -1315,6 +1316,13 @@ function buildHistoryEntries() {
       metricKinds:[eventType === 'utilizacao' ? 'instalacao' : eventType === 'devolucao' ? 'devolucao' : ['retirada','transferencia','prorrogacao'].includes(eventType) ? 'tecnico' : 'ajuste'],
       searchText:[itemProduct?.name,itemProduct?.code,pending.technician_name,event.from_technician,event.to_technician,event.customer_name,event.work_order,pending.work_order,event.note,...linkedUnits.flatMap(unit => [unit.mac_address,unit.serial_number,unit.asset_tag])].filter(Boolean).join(' ')
     });
+  });
+
+  // Conta que registrou cada movimentação (não é o técnico que recebeu o equipamento).
+  const accountNames = new Map((state.accountNames || []).map(account => [account.id, String(account.full_name || '').trim()]));
+  entries.forEach(entry => {
+    entry.doneBy = accountNames.get(entry.by) || '';
+    if (entry.doneBy) entry.searchText += ` ${entry.doneBy}`;
   });
 
   return entries.sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0) || String(b.id).localeCompare(String(a.id)));
@@ -1621,7 +1629,7 @@ function renderMovement() {
   movementHistoryPage = Math.min(Math.max(1, movementHistoryPage), pageCount);
   const from = (movementHistoryPage - 1) * pageSize;
   const pageEntries = entries.slice(from, from + pageSize);
-  $('#movement-history').innerHTML = pageEntries.map(entry => historyTableRowHtml(entry, canDelete)).join('') || '<tr><td colspan="6" class="empty">Nenhuma movimentação encontrada. Ajuste os filtros ou o período.</td></tr>';
+  $('#movement-history').innerHTML = pageEntries.map(entry => historyTableRowHtml(entry, canDelete)).join('') || '<tr><td colspan="7" class="empty">Nenhuma movimentação encontrada. Ajuste os filtros ou o período.</td></tr>';
   $('#history-page-summary').textContent = entries.length ? `${from + 1}–${Math.min(from + pageSize, entries.length)} de ${entries.length} movimentações` : '0–0 de 0 movimentações';
   $('#history-page-label').textContent = `Página ${movementHistoryPage} de ${pageCount}`;
   $('#history-prev-page').disabled = movementHistoryPage <= 1;
@@ -1661,7 +1669,7 @@ function historyTableRowHtml(entry, canDelete) {
   const reference = [historyFactValue(entry, ['Patrimônio']), historyFactValue(entry, ['OS']) || historyFactValue(entry, ['Nota fiscal'])].filter(Boolean).join(' · ') || '—';
   const expanded = movementHistoryExpanded.has(entry.id);
   const detailFacts = [...entry.facts, { label:'Variação do estoque', value:entry.stockText }, { label:'Data e horário', value:date(entry.at) }];
-  return `<tr class="movement-history-row ${esc(entry.variant)}" data-history-entry="${esc(entry.id)}"><td><time datetime="${esc(entry.at || '')}">${date(entry.at)}</time></td><td><span class="movement-type ${esc(entry.variant)}"><i aria-hidden="true">${entry.icon}</i>${esc(entry.label)}</span></td><td><b>${esc(productName)}</b>${entry.subtitle ? `<small>${esc(entry.subtitle)}</small>` : ''}</td><td>${esc(quantityLabel)}</td><td class="movement-history-detail">${historyDetailCell([responsible, originDestination, reference])}</td><td><div class="movement-row-actions"><button class="text-button" data-history-expand="${esc(entry.id)}" type="button" aria-expanded="${expanded}">${expanded ? 'Ocultar' : 'Detalhes'}</button>${entry.receiptId ? `<button class="secondary-button" data-history-receipt="${entry.receiptId}" type="button">Recebimento</button>` : ''}${canDelete && entry.deleteMovementId ? `<button class="danger-button" data-delete-movement="${entry.deleteMovementId}" type="button">Apagar</button>` : ''}</div></td></tr>${expanded ? `<tr class="movement-detail-row"><td colspan="6"><div class="movement-detail-grid">${detailFacts.map(historyFactHtml).join('')}</div></td></tr>` : ''}`;
+  return `<tr class="movement-history-row ${esc(entry.variant)}" data-history-entry="${esc(entry.id)}"><td><time datetime="${esc(entry.at || '')}">${date(entry.at)}</time></td><td><span class="movement-type ${esc(entry.variant)}"><i aria-hidden="true">${entry.icon}</i>${esc(entry.label)}</span></td><td><b>${esc(productName)}</b>${entry.subtitle ? `<small>${esc(entry.subtitle)}</small>` : ''}</td><td>${esc(quantityLabel)}</td><td class="movement-history-detail">${historyDetailCell([responsible, originDestination, reference])}</td><td class="movement-history-by">${esc(entry.doneBy || '—')}</td><td><div class="movement-row-actions"><button class="text-button" data-history-expand="${esc(entry.id)}" type="button" aria-expanded="${expanded}">${expanded ? 'Ocultar' : 'Detalhes'}</button>${entry.receiptId ? `<button class="secondary-button" data-history-receipt="${entry.receiptId}" type="button">Recebimento</button>` : ''}${canDelete && entry.deleteMovementId ? `<button class="danger-button" data-delete-movement="${entry.deleteMovementId}" type="button">Apagar</button>` : ''}</div></td></tr>${expanded ? `<tr class="movement-detail-row"><td colspan="7"><div class="movement-detail-grid">${detailFacts.map(historyFactHtml).join('')}</div></td></tr>` : ''}`;
 }
 
 function historyDayLabel(day) {

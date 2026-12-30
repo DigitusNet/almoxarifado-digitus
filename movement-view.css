@@ -102,14 +102,14 @@
 #movement .movement-history-table{min-width:0;table-layout:auto}
 #movement .movement-history-table th:nth-child(1){width:112px}
 #movement .movement-history-table th:nth-child(4){width:88px}
-#movement .movement-history-table th:nth-child(6){width:96px}
+#movement .movement-history-table th:nth-child(7){width:96px}
 #movement .movement-history-table td,#movement .movement-history-table th{padding:9px 10px}
 #movement .movement-history-detail{white-space:normal;overflow-wrap:anywhere}
 #movement .movement-detail-main{display:block;color:#1d415d;font-weight:700}
 #movement .movement-detail-line{display:block;color:#71879a;font-size:11px;line-height:1.35}
 #movement .movement-row-actions{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-start}
 #movement .movement-row-actions{flex-wrap:nowrap;align-items:center;gap:6px}
-#movement .movement-history-table th:nth-child(6){width:128px}
+#movement .movement-history-table th:nth-child(7){width:128px}
 #movement .history-filters{grid-template-columns:minmax(180px,2.2fr) repeat(4,minmax(92px,1fr)) minmax(118px,1.1fr) auto}
 #movement #movement-installation-fields[hidden]{display:none}
 
@@ -211,3 +211,4 @@
 /* Com itens na lista, a escolha manual de produto/unidades some: a lista é a fonte da saída */
 #movement[data-batch-items="on"] #movement-serial-units,#movement[data-batch-items="on"] #movement-equipment-section>label,#movement[data-batch-items="on"] #movement-equipment-section .movement-product-field>label,#movement[data-batch-items="on"] #movement-equipment-section #movement-product-preview{display:none}
 @media(max-width:1100px){#movement[data-mode="register"][data-batch="on"] .movement-layout{grid-template-columns:1fr;max-width:500px}#movement .batch-panel{position:static}}
+#movement .movement-history-table .movement-history-by{min-width:96px;font-weight:600;overflow-wrap:anywhere}
